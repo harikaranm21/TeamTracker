@@ -14,7 +14,14 @@ esbuild.build({
   },
   loader: {
     '.tsx': 'tsx',
-    '.ts': 'ts'
+    '.ts': 'ts',
+    '.css': 'css',
+    '.woff': 'file',
+    '.woff2': 'file',
+    '.ttf': 'file',
+    '.eot': 'file',
+    '.svg': 'file',
+    '.png': 'file'
   }
 }).then(() => {
   console.log('Client bundle built successfully');
