@@ -475,7 +475,7 @@ export function CalendarView(): React.ReactElement {
       <Box style={{ width:LABEL_W, minWidth:LABEL_W, flexShrink:0, borderRight:'1px solid var(--gray-a4)' }} />
       <Flex style={{ padding:'3px 2px', minWidth: CELL_W * 25 }}>
         {HOURS.map(h=>(
-          <Box key={h} style={{ width:CELL_W, minWidth:CELL_W, textAlign:'center', flexShrink:0, marginRight:2 }}>
+          <Box key={h} style={{ width:CELL_W-2, minWidth:CELL_W-2, textAlign:'center', flexShrink:0, marginRight:2 }}>
             <Text size="1" color="gray">{to12h(h)}</Text>
           </Box>
         ))}
