@@ -14,6 +14,7 @@ import reportRoutes from './routes/reports';
 import authRoutes from './routes/auth';
 import calendarRoutes from './routes/calendar';
 import adminRoutes from './routes/admin';
+import commentRoutes from './routes/comments';
 
 const app = express();
 const PORT = process.env.PORT ? Number(process.env.PORT) : 3333;
@@ -35,6 +36,7 @@ app.use('/api/sprints', sprintRoutes);
 app.use('/api/reports', reportRoutes);
 app.use('/api/calendar', calendarRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/tasks/:taskId/comments', commentRoutes);
 
 // Serve static frontend
 const PUBLIC_DIR = path.join(process.cwd(), 'public');

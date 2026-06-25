@@ -5,10 +5,11 @@
  */
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  Box, Flex, Text, Button, Badge, Select, IconButton, Tabs
+  Box, Flex, Text, Button, Badge, Select, IconButton, Tabs, Dialog, TextField
 } from '@radix-ui/themes';
-import { Trash, CheckCircle } from '@phosphor-icons/react';
+import { Trash, CheckCircle, Key } from '@phosphor-icons/react';
 import { DataCleanup } from './DataCleanup';
+import * as api from '../api';
 import * as api from '../api';
 import type { AuthUser } from '../../shared/types';
 
@@ -22,6 +23,10 @@ export function AdminPanel(): React.ReactElement {
   const [users, setUsers] = useState<AuthUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [resetUserId, setResetUserId] = useState<number | null>(null);
+  const [newPassword, setNewPassword] = useState('');
+  const [resetError, setResetError] = useState('');
+  const [resetSaving, setResetSaving] = useState(false);
 
   const loadUsers = useCallback(async (): Promise<void> => {
     try {
@@ -53,6 +58,17 @@ export function AdminPanel(): React.ReactElement {
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to delete user');
     }
+  };
+
+  const handleResetPassword = async (): Promise<void> => {
+    if (!newPassword || newPassword.length < 8) { setResetError('Min 8 characters'); return; }
+    setResetSaving(true); setResetError('');
+    try {
+      await api.adminResetPassword(resetUserId!, newPassword);
+      setResetUserId(null); setNewPassword('');
+    } catch (e) {
+      setResetError(e instanceof Error ? e.message : 'Failed');
+    } finally { setResetSaving(false); }
   };
 
   const pendingCount = users.filter((u) => u.role === 'pending').length;
@@ -115,6 +131,10 @@ export function AdminPanel(): React.ReactElement {
                           <Select.Item value="admin">Admin</Select.Item>
                         </Select.Content>
                       </Select.Root>
+                      <IconButton size="1" variant="ghost" color="gray" title="Reset password"
+                        aria-label="Reset password" onClick={() => { setResetUserId(user.id); setNewPassword(''); setResetError(''); }}>
+                        <Key size={14} />
+                      </IconButton>
                       <IconButton size="1" variant="ghost" color="red" title="Delete user"
                         aria-label="Delete user" onClick={() => handleDelete(user.id, user.username)}>
                         <Trash size={14} />
@@ -131,6 +151,26 @@ export function AdminPanel(): React.ReactElement {
           <DataCleanup />
         </Tabs.Content>
       </Tabs.Root>
+
+      {/* Admin reset password dialog */}
+      <Dialog.Root open={resetUserId !== null} onOpenChange={o => !o && setResetUserId(null)}>
+        <Dialog.Content style={{ maxWidth: 360 }}>
+          <Dialog.Title>Reset Password</Dialog.Title>
+          <Text size="2" color="gray" mb="3" style={{ display: 'block' }}>
+            Set a new password for this user. Share it with them securely.
+          </Text>
+          <Box>
+            <Text as="label" size="2" weight="medium" htmlFor="rp-new">New Password</Text>
+            <TextField.Root id="rp-new" mt="1" type="password" placeholder="Min 8 characters"
+              value={newPassword} onChange={e => setNewPassword(e.target.value)} />
+          </Box>
+          {resetError && <Text size="2" color="red" mt="2">{resetError}</Text>}
+          <Flex gap="3" mt="4" justify="end">
+            <Dialog.Close><Button variant="soft" color="gray" onClick={() => setResetUserId(null)}>Cancel</Button></Dialog.Close>
+            <Button onClick={handleResetPassword} loading={resetSaving}>Reset Password</Button>
+          </Flex>
+        </Dialog.Content>
+      </Dialog.Root>
     </Box>
   );
 }

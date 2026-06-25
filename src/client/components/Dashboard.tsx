@@ -14,7 +14,6 @@ import * as api from '../api';
 const STATUS_LABELS: Record<string, string> = {
   todo: 'To Do',
   in_progress: 'In Progress',
-  review: 'Review',
   done: 'Done',
 };
 
@@ -86,7 +85,7 @@ export function Dashboard(): React.ReactElement {
           <StatCard label="In Progress" value={stats.inProgressTasks} color="var(--orange-10)" />
           <StatCard label="Completed" value={stats.completedTasks} color="var(--green-10)" />
           <StatCard label="Team Members" value={stats.totalMembers} />
-          <StatCard label="Active Sprints" value={stats.activeSprints} color="var(--purple-10)" />
+          <StatCard label="Active Month" value={stats.activeSprints} color="var(--purple-10)" />
         </Flex>
       )}
 

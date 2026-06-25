@@ -14,6 +14,8 @@ import { CaretLeft, CaretRight, Moon, Plus, Trash } from '@phosphor-icons/react'
 import type { CalendarEvent, CreateCalendarEventInput, CalendarEventType } from '../../shared/types';
 import * as api from '../api';
 import { useConfirm } from '../hooks/useConfirm';
+import { useAuth } from '../hooks/useAuth';
+import { exportCalendarToExcel } from '../utils/export';
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -386,6 +388,7 @@ export function CalendarView(): React.ReactElement {
   const [dialogSH, setDialogSH]         = useState(9);
   const [dialogEH, setDialogEH]         = useState(10);
   const { confirm, ConfirmDialog }      = useConfirm();
+  const { user }                        = useAuth();
 
   // All days in this month
   const totalDays  = daysInMonth(year, month);
@@ -502,6 +505,10 @@ export function CalendarView(): React.ReactElement {
           </Button>
           <Button size="2" onClick={()=>openAdd(todayStr())}>
             <Plus size={14}/> Add Event
+          </Button>
+          <Button size="2" variant="soft" color="green"
+            onClick={() => exportCalendarToExcel(events, year, month, user?.username ?? 'calendar')}>
+            ↓ Export Excel
           </Button>
         </Flex>
       </Flex>

@@ -37,12 +37,13 @@ router.post('/register', (req, res) => {
 
   const user = UserStore.createUser({ username: username.trim(), email: email.trim(), password });
 
+  // Auto-add as team member regardless of role
+  try { MemberStore.createMember({ name: user.username, email: user.email }); } catch { /* ignore duplicate */ }
+
   // If first user (auto-admin), log them in immediately
   if (user.role === 'admin') {
     const token = signToken({ id: user.id, username: user.username, role: user.role });
     res.cookie('tt_token', token, COOKIE_OPTS);
-    // Auto-add as team member
-    try { MemberStore.createMember({ name: user.username, email: user.email }); } catch { /* ignore */ }
     return res.status(201).json({ user, token });
   }
 
@@ -136,6 +137,35 @@ router.delete('/users/:id', requireAdmin, (req, res) => {
   const deleted = UserStore.deleteUser(Number(req.params.id));
   if (!deleted) return res.status(404).json({ error: 'User not found' });
   res.status(204).send();
+});
+
+// PATCH /api/auth/users/:id/password  (admin resets any user's password)
+router.patch('/users/:id/password', requireAdmin, (req, res) => {
+  const { password } = req.body as { password: string };
+  if (!password || password.length < 8) {
+    return res.status(400).json({ error: 'Password must be at least 8 characters' });
+  }
+  const user = UserStore.updateUserPassword(Number(req.params.id), password);
+  if (!user) return res.status(404).json({ error: 'User not found' });
+  res.json({ ok: true, message: 'Password updated' });
+});
+
+// PATCH /api/auth/me/password  (logged-in user changes their own password)
+router.patch('/me/password', requireAuth, (req, res) => {
+  const { currentPassword, newPassword } = req.body as { currentPassword: string; newPassword: string };
+  if (!currentPassword || !newPassword) {
+    return res.status(400).json({ error: 'Both current and new password are required' });
+  }
+  if (newPassword.length < 8) {
+    return res.status(400).json({ error: 'New password must be at least 8 characters' });
+  }
+  const user = UserStore.getUserById(req.user!.id);
+  if (!user) return res.status(404).json({ error: 'User not found' });
+  if (!UserStore.verifyPassword(user, currentPassword)) {
+    return res.status(401).json({ error: 'Current password is incorrect' });
+  }
+  UserStore.updateUserPassword(user.id, newPassword);
+  res.json({ ok: true, message: 'Password changed successfully' });
 });
 
 export default router;

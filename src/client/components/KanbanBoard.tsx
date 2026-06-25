@@ -13,7 +13,6 @@ import type { Task, TaskStatus, Member } from '../../shared/types';
 const COLUMNS: { status: TaskStatus; label: string; color: string }[] = [
   { status: 'todo', label: 'To Do', color: 'var(--gray-9)' },
   { status: 'in_progress', label: 'In Progress', color: 'var(--blue-9)' },
-  { status: 'review', label: 'Review', color: 'var(--orange-9)' },
   { status: 'done', label: 'Done', color: 'var(--green-9)' },
 ];
 
@@ -21,7 +20,6 @@ export interface KanbanBoardProps {
   tasks: Task[];
   members: Member[];
   isEditor: boolean;
-  onTasksChange: () => void;
   onEditTask: (task: Task) => void;
   onDeleteTask: (id: number) => void;
   onMoveTask: (id: number, status: TaskStatus, position: number) => void;
@@ -29,7 +27,7 @@ export interface KanbanBoardProps {
 }
 
 export function KanbanBoard({
-  tasks, members, isEditor, onTasksChange, onEditTask, onDeleteTask, onMoveTask, onCreateTask
+  tasks, members, isEditor, onEditTask, onDeleteTask, onMoveTask, onCreateTask
 }: KanbanBoardProps): React.ReactElement {
   const [dragOverCol, setDragOverCol] = useState<TaskStatus | null>(null);
   const [filterMemberId, setFilterMemberId] = useState<number | null>(null);

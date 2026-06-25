@@ -64,6 +64,13 @@ export function deleteUser(id: number): boolean {
   return result.changes > 0;
 }
 
+export function updateUserPassword(id: number, newPassword: string): Omit<User, 'password_hash'> | undefined {
+  const db = getDb();
+  const hash = bcrypt.hashSync(newPassword, 12);
+  db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hash, id);
+  return getUserSafe(id);
+}
+
 function getUserSafe(id: number): Omit<User, 'password_hash'> | undefined {
   const db = getDb();
   return db

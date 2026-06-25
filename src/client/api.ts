@@ -104,3 +104,21 @@ export const updateCalendarEvent = (id: number, input: UpdateCalendarEventInput)
   request(`/api/calendar/${id}`, { method: 'PATCH', body: JSON.stringify(input) });
 export const deleteCalendarEvent = (id: number): Promise<void> =>
   request(`/api/calendar/${id}`, { method: 'DELETE' });
+
+// Comments
+export interface Comment {
+  id: number; task_id: number; user_id: number;
+  username: string; body: string; created_at: string;
+}
+export const fetchComments = (taskId: number): Promise<Comment[]> =>
+  request(`/api/tasks/${taskId}/comments`);
+export const createComment = (taskId: number, body: string): Promise<Comment> =>
+  request(`/api/tasks/${taskId}/comments`, { method: 'POST', body: JSON.stringify({ body }) });
+export const deleteComment = (taskId: number, commentId: number): Promise<void> =>
+  request(`/api/tasks/${taskId}/comments/${commentId}`, { method: 'DELETE' });
+
+// Password management
+export const changeMyPassword = (currentPassword: string, newPassword: string): Promise<{ ok: boolean }> =>
+  request('/api/auth/me/password', { method: 'PATCH', body: JSON.stringify({ currentPassword, newPassword }) });
+export const adminResetPassword = (userId: number, password: string): Promise<{ ok: boolean }> =>
+  request(`/api/auth/users/${userId}/password`, { method: 'PATCH', body: JSON.stringify({ password }) });

@@ -7,7 +7,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Flex, Box, Text, Button, Separator, Avatar, DropdownMenu, Badge } from '@radix-ui/themes';
 import {
-  SquaresFour, ChartBar, Users, Kanban, Lightning, SignOut, UserCircle, ShieldCheck, CalendarBlank
+  SquaresFour, ChartBar, Users, Kanban, Lightning, SignOut, UserCircle, ShieldCheck, CalendarBlank, MagnifyingGlass, Key
 } from '@phosphor-icons/react';
 import { KanbanBoard } from './components/KanbanBoard';
 import { TaskDialog } from './components/TaskDialog';
@@ -17,6 +17,7 @@ import { Dashboard } from './components/Dashboard';
 import { AdminPanel } from './components/AdminPanel';
 import { LoginPage } from './components/LoginPage';
 import { CalendarView } from './components/CalendarView';
+import { ChangePasswordDialog } from './components/ChangePasswordDialog';
 import { useAuth } from './hooks/useAuth';
 import { useConfirm } from './hooks/useConfirm';
 import type { Task, Member, Sprint, TaskStatus, CreateTaskInput, UpdateTaskInput } from '../shared/types';
@@ -31,6 +32,8 @@ export default function App(): React.ReactElement {
 
   const [showLogin, setShowLogin] = useState(false);
   const [activeTab, setActiveTab] = useState<NavTab>('board');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [showChangePassword, setShowChangePassword] = useState(false);
 
   // Core data state
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -168,7 +171,7 @@ export default function App(): React.ReactElement {
   }
 
   const NAV: { id: NavTab; label: string; icon: React.ReactNode; adminOnly?: boolean; authOnly?: boolean }[] = [
-    { id: 'board', label: 'Board', icon: <Kanban size={16} /> },
+    { id: 'board', label: 'Task Board', icon: <Kanban size={16} /> },
     { id: 'dashboard', label: 'Dashboard', icon: <ChartBar size={16} /> },
     { id: 'sprints', label: 'Months', icon: <Lightning size={16} /> },
     { id: 'members', label: 'Team', icon: <Users size={16} /> },
@@ -272,6 +275,11 @@ export default function App(): React.ReactElement {
                 {user.email}
               </DropdownMenu.Item>
               <DropdownMenu.Separator />
+              <DropdownMenu.Item onClick={() => setShowChangePassword(true)}>
+                <Key size={14} />
+                Change Password
+              </DropdownMenu.Item>
+              <DropdownMenu.Separator />
               <DropdownMenu.Item color="red" onClick={handleLogout}>
                 <SignOut size={14} />
                 Sign out
@@ -291,6 +299,19 @@ export default function App(): React.ReactElement {
         )}
       </Box>
 
+      {/* Pending user banner */}
+      {user?.role === 'pending' && (
+        <Box style={{
+          background: 'var(--orange-a3)', borderBottom: '1px solid var(--orange-a6)',
+          padding: '8px 16px', flexShrink: 0,
+        }}>
+          <Text size="2" style={{ color: 'var(--orange-11)' }}>
+            ⏳ Your account is pending admin approval. You can view everything but cannot edit until approved.
+            Ask your admin to approve you from the <strong>Users</strong> tab.
+          </Text>
+        </Box>
+      )}
+
       {/* Main content */}
       <Box
         style={{
@@ -309,8 +330,27 @@ export default function App(): React.ReactElement {
           <>
             {activeTab === 'board' && (
               <Box style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-                <Flex justify="between" align="center" mb="3">
-                  <Text size="5" weight="bold">Kanban Board</Text>
+                <Flex justify="between" align="center" mb="3" gap="3">
+                  <Text size="5" weight="bold" style={{ flexShrink: 0 }}>Task Board</Text>
+                  {/* Search bar */}
+                  <Flex align="center" gap="2" style={{ flex: 1, maxWidth: 320 }}>
+                    <MagnifyingGlass size={15} style={{ color: 'var(--gray-9)', flexShrink: 0 }} />
+                    <input
+                      type="text"
+                      placeholder="Search tasks…"
+                      value={searchQuery}
+                      onChange={e => setSearchQuery(e.target.value)}
+                      style={{
+                        flex: 1, border: '1px solid var(--gray-a6)',
+                        borderRadius: 'var(--radius-2)', padding: '5px 10px',
+                        fontSize: 13, background: 'var(--color-panel-solid)',
+                        color: 'inherit', outline: 'none',
+                      }}
+                    />
+                    {searchQuery && (
+                      <Button size="1" variant="ghost" color="gray" onClick={() => setSearchQuery('')}>✕</Button>
+                    )}
+                  </Flex>
                   {isEditor && (
                     <Button size="2" title="Create new task" onClick={() => openCreateTask('todo')}>
                       + New Task
@@ -319,10 +359,16 @@ export default function App(): React.ReactElement {
                 </Flex>
                 <Box style={{ flex: 1, overflow: 'hidden' }}>
                   <KanbanBoard
-                    tasks={tasks}
+                    tasks={searchQuery
+                      ? tasks.filter(t =>
+                          t.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                          t.description?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                          t.labels?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                          t.assignee_name?.toLowerCase().includes(searchQuery.toLowerCase())
+                        )
+                      : tasks}
                     members={members}
                     isEditor={isEditor}
-                    onTasksChange={loadTasks}
                     onEditTask={openEditTask}
                     onDeleteTask={handleDeleteTask}
                     onMoveTask={handleMoveTask}
@@ -368,6 +414,11 @@ export default function App(): React.ReactElement {
           onClose={() => setTaskDialogOpen(false)}
         />
       )}
+
+      <ChangePasswordDialog
+        open={showChangePassword}
+        onClose={() => setShowChangePassword(false)}
+      />
     </Flex>
   );
 }

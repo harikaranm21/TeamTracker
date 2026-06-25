@@ -9,6 +9,7 @@ import {
 } from '@radix-ui/themes';
 import type { Task, Member, Sprint, TaskStatus, TaskPriority, CreateTaskInput } from '../../shared/types';
 import { formatDueDate, isDueOverdue, isDueSoon } from '../utils/date';
+import { TaskComments } from './TaskComments';
 
 export interface TaskDialogProps {
   /** Whether the dialog is open */
@@ -114,7 +115,6 @@ export function TaskDialog({
                 <Select.Content>
                   <Select.Item value="todo">To Do</Select.Item>
                   <Select.Item value="in_progress">In Progress</Select.Item>
-                  <Select.Item value="review">Review</Select.Item>
                   <Select.Item value="done">Done</Select.Item>
                 </Select.Content>
               </Select.Root>
@@ -189,6 +189,9 @@ export function TaskDialog({
 
           {error && <Text size="2" color="red">{error}</Text>}
         </Flex>
+
+        {/* Comments — only show when editing an existing task */}
+        {task && <TaskComments taskId={task.id} />}
 
         <Flex gap="3" mt="4" justify="end">
           <Dialog.Close>
