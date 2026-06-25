@@ -443,6 +443,87 @@ Edit file → Build → Test locally → Commit to GitHub → Push to HF → HF 
 
 ---
 
+### ⚠️ First Time on a New Laptop — Extra Setup Required
+
+If you're making changes from a **different laptop** (not the one where the project was originally set up), you need to do a one-time setup first:
+
+**Step 1 — Clone the repo:**
+```bash
+git clone https://github.com/harikaranm21/TeamTracker.git
+cd TeamTracker
+```
+
+**Step 2 — Install dependencies:**
+```bash
+npm install
+```
+
+**Step 3 — Add the Hugging Face remote** (this is the key step the new laptop doesn't know about):
+```bash
+git remote add space https://Harikaranm21:YOUR_HF_TOKEN@huggingface.co/spaces/Harikaranm21/TeamTracker
+```
+
+Replace `YOUR_HF_TOKEN` with your HF access token. Get it from:
+- Go to https://huggingface.co/settings/tokens
+- Click **New token** → Role: **Write** → Generate → Copy
+
+**Step 4 — Verify both remotes are set up:**
+```bash
+git remote -v
+```
+You should see:
+```
+origin   https://github.com/harikaranm21/TeamTracker.git (fetch)
+origin   https://github.com/harikaranm21/TeamTracker.git (push)
+space    https://Harikaranm21:hf_...@huggingface.co/spaces/Harikaranm21/TeamTracker (fetch)
+space    https://Harikaranm21:hf_...@huggingface.co/spaces/Harikaranm21/TeamTracker (push)
+```
+
+Now you can make changes and push as normal.
+
+---
+
+### Step-by-Step: Example — Change "Board" title text
+
+**Step 1 — Find the file to edit**
+
+Open `src/client/App.tsx` in any code editor. Search for the text you want to change.
+
+**Step 2 — Build the changes**
+
+```bash
+cd TeamTracker
+npm run build
+```
+
+Wait for: `Client bundle built successfully`
+
+**Step 3 — Test locally first**
+
+```bash
+npm start
+```
+
+Open http://localhost:3333 — verify your change looks correct. Press `Ctrl+C` to stop.
+
+**Step 4 — Commit to GitHub**
+
+```bash
+git add -A
+git commit -m "describe your change"
+git push origin main
+```
+
+**Step 5 — Push to Hugging Face (live site)**
+
+```bash
+git push space main
+```
+
+HF rebuilds automatically. Takes 3–5 minutes. Live at `https://harikaranm21-teamtracker.hf.space`.
+
+---
+
 ### Step-by-Step: Example — Change "Kanban Board" to "Board"
 
 **Step 1 — Find the file to edit**
@@ -595,8 +676,16 @@ If it shows **"Error"** — click **"Logs"** to see what went wrong.
 ### Quick Reference Commands
 
 ```bash
+# ── First time on a new laptop ──────────────────────────────────────────────
+git clone https://github.com/harikaranm21/TeamTracker.git
+cd TeamTracker
+npm install
+git remote add space https://Harikaranm21:YOUR_HF_TOKEN@huggingface.co/spaces/Harikaranm21/TeamTracker
+
+# ── Every time you make changes ──────────────────────────────────────────────
+
 # Go to project folder
-cd /Users/harikarm/TeamTracker
+cd TeamTracker
 
 # Build everything
 npm run build
