@@ -6,12 +6,14 @@ import type {
   Task, Member, Sprint,
   CreateTaskInput, UpdateTaskInput,
   CreateMemberInput, CreateSprintInput, UpdateSprintInput,
-  DashboardStats, VelocityDataPoint, AssigneeDistribution, StatusDistribution
+  DashboardStats, VelocityDataPoint, AssigneeDistribution, StatusDistribution,
+  AuthUser, CreateUserInput,
 } from '../shared/types';
 
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
   const res = await fetch(url, {
     headers: { 'Content-Type': 'application/json' },
+    credentials: 'same-origin',
     ...options,
   });
   if (!res.ok) {
@@ -59,3 +61,18 @@ export const fetchAssigneeDistribution = (): Promise<AssigneeDistribution[]> =>
   request('/api/reports/assignee-distribution');
 export const fetchStatusDistribution = (): Promise<StatusDistribution[]> =>
   request('/api/reports/status-distribution');
+
+// Auth
+export const authMe = (): Promise<AuthUser> => request('/api/auth/me');
+export const authLogin = (username: string, password: string): Promise<{ user: AuthUser }> =>
+  request('/api/auth/login', { method: 'POST', body: JSON.stringify({ username, password }) });
+export const authRegister = (input: CreateUserInput): Promise<{ user: AuthUser; message?: string }> =>
+  request('/api/auth/register', { method: 'POST', body: JSON.stringify(input) });
+export const authLogout = (): Promise<void> =>
+  request('/api/auth/logout', { method: 'POST' });
+export const fetchAllUsers = (): Promise<Omit<AuthUser, never>[]> => request('/api/auth/users');
+export const fetchPendingUsers = (): Promise<AuthUser[]> => request('/api/auth/users/pending');
+export const updateUserRole = (id: number, role: string): Promise<AuthUser> =>
+  request(`/api/auth/users/${id}/role`, { method: 'PATCH', body: JSON.stringify({ role }) });
+export const deleteUser = (id: number): Promise<void> =>
+  request(`/api/auth/users/${id}`, { method: 'DELETE' });

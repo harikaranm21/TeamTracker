@@ -1,12 +1,14 @@
 /**
  * TaskCard — displays a single task on the Kanban board.
- * Supports drag-and-drop by setting draggable attributes.
+ * Edit/delete controls are hidden for read-only (non-editor) users.
  * @module components/TaskCard
  */
 import React from 'react';
 import { Badge, Flex, Text, Box, IconButton } from '@radix-ui/themes';
-import { PencilSimple, Trash } from '@phosphor-icons/react';
+import { PencilSimple, Trash, CalendarBlank } from '@phosphor-icons/react';
 import type { Task } from '../../shared/types';
+import { parseLabels } from '../utils/labels';
+import { formatDueDate, isDueOverdue, isDueSoon } from '../utils/date';
 
 const PRIORITY_COLORS: Record<string, 'red' | 'orange' | 'blue'> = {
   high: 'red',
@@ -15,29 +17,29 @@ const PRIORITY_COLORS: Record<string, 'red' | 'orange' | 'blue'> = {
 };
 
 export interface TaskCardProps {
-  /** The task to display */
   task: Task;
-  /** Called when the user clicks edit */
+  isEditor: boolean;
   onEdit: (task: Task) => void;
-  /** Called when the user clicks delete */
   onDelete: (id: number) => void;
-  /** Called on dragstart — passes the task id */
   onDragStart: (e: React.DragEvent, taskId: number) => void;
 }
 
-export function TaskCard({ task, onEdit, onDelete, onDragStart }: TaskCardProps): React.ReactElement {
-  const labels = task.labels ? task.labels.split(',').map(l => l.trim()).filter(Boolean) : [];
+export function TaskCard({ task, isEditor, onEdit, onDelete, onDragStart }: TaskCardProps): React.ReactElement {
+  const labels = parseLabels(task.labels);
+  const dueDateLabel = formatDueDate(task.due_date);
+  const overdue = isDueOverdue(task.due_date);
+  const dueSoon = isDueSoon(task.due_date);
 
   return (
     <Box
-      draggable
+      draggable={isEditor}
       onDragStart={(e) => onDragStart(e, task.id)}
       style={{
         background: 'var(--color-panel-solid)',
         border: '1px solid var(--gray-a4)',
         borderRadius: 'var(--radius-3)',
         padding: '10px 12px',
-        cursor: 'grab',
+        cursor: isEditor ? 'grab' : 'default',
         userSelect: 'none',
         boxShadow: '0 1px 3px var(--gray-a3)',
       }}
@@ -47,28 +49,30 @@ export function TaskCard({ task, onEdit, onDelete, onDragStart }: TaskCardProps)
           <Text size="2" weight="medium" style={{ flex: 1, lineHeight: '1.4' }}>
             {task.title}
           </Text>
-          <Flex gap="1" style={{ flexShrink: 0 }}>
-            <IconButton
-              size="1"
-              variant="ghost"
-              color="gray"
-              title="Edit task"
-              aria-label="Edit task"
-              onClick={() => onEdit(task)}
-            >
-              <PencilSimple size={13} />
-            </IconButton>
-            <IconButton
-              size="1"
-              variant="ghost"
-              color="red"
-              title="Delete task"
-              aria-label="Delete task"
-              onClick={() => onDelete(task.id)}
-            >
-              <Trash size={13} />
-            </IconButton>
-          </Flex>
+          {isEditor && (
+            <Flex gap="1" style={{ flexShrink: 0 }}>
+              <IconButton
+                size="1"
+                variant="ghost"
+                color="gray"
+                title="Edit task"
+                aria-label="Edit task"
+                onClick={() => onEdit(task)}
+              >
+                <PencilSimple size={13} />
+              </IconButton>
+              <IconButton
+                size="1"
+                variant="ghost"
+                color="red"
+                title="Delete task"
+                aria-label="Delete task"
+                onClick={() => onDelete(task.id)}
+              >
+                <Trash size={13} />
+              </IconButton>
+            </Flex>
+          )}
         </Flex>
 
         {task.description && (
@@ -113,6 +117,23 @@ export function TaskCard({ task, onEdit, onDelete, onDragStart }: TaskCardProps)
                 <Text size="1" color="gray">{task.sprint_name}</Text>
               </>
             )}
+          </Flex>
+        )}
+
+        {dueDateLabel && (
+          <Flex align="center" gap="1">
+            <CalendarBlank
+              size={12}
+              style={{ color: overdue ? 'var(--red-10)' : dueSoon ? 'var(--orange-10)' : 'var(--gray-9)' }}
+            />
+            <Text
+              size="1"
+              style={{
+                color: overdue ? 'var(--red-10)' : dueSoon ? 'var(--orange-10)' : 'var(--gray-9)',
+              }}
+            >
+              {dueDateLabel}
+            </Text>
           </Flex>
         )}
       </Flex>

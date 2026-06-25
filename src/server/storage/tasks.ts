@@ -34,8 +34,8 @@ export function createTask(input: CreateTaskInput): Task {
   const db = getDb();
   const maxPos = (db.prepare('SELECT COALESCE(MAX(position),0) as m FROM tasks WHERE status = ?').get(input.status ?? 'todo') as { m: number }).m;
   const result = db.prepare(`
-    INSERT INTO tasks (title, description, status, priority, assignee_id, sprint_id, labels, position)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO tasks (title, description, status, priority, assignee_id, sprint_id, labels, due_date, position)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     input.title,
     input.description ?? '',
@@ -44,6 +44,7 @@ export function createTask(input: CreateTaskInput): Task {
     input.assignee_id ?? null,
     input.sprint_id ?? null,
     input.labels ?? '',
+    input.due_date ?? null,
     maxPos + 1
   );
   return getTaskById(result.lastInsertRowid as number)!;
@@ -62,18 +63,19 @@ export function updateTask(id: number, input: UpdateTaskInput): Task | undefined
     assignee_id: input.assignee_id !== undefined ? input.assignee_id : existing.assignee_id,
     sprint_id: input.sprint_id !== undefined ? input.sprint_id : existing.sprint_id,
     labels: input.labels ?? existing.labels,
+    due_date: input.due_date !== undefined ? input.due_date : existing.due_date,
     position: input.position ?? existing.position,
   };
 
   db.prepare(`
     UPDATE tasks SET
       title = ?, description = ?, status = ?, priority = ?,
-      assignee_id = ?, sprint_id = ?, labels = ?, position = ?,
+      assignee_id = ?, sprint_id = ?, labels = ?, due_date = ?, position = ?,
       updated_at = datetime('now')
     WHERE id = ?
   `).run(
     updated.title, updated.description, updated.status, updated.priority,
-    updated.assignee_id, updated.sprint_id, updated.labels, updated.position,
+    updated.assignee_id, updated.sprint_id, updated.labels, updated.due_date, updated.position,
     id
   );
   return getTaskById(id);

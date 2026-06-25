@@ -7,13 +7,16 @@ import { Box, Flex, Text, Button, Dialog, TextField, IconButton } from '@radix-u
 import { Plus, Trash } from '@phosphor-icons/react';
 import type { Member, CreateMemberInput } from '../../shared/types';
 import * as api from '../api';
+import { useConfirm } from '../hooks/useConfirm';
 
 export interface MembersPanelProps {
   members: Member[];
+  isEditor: boolean;
   onMembersChange: () => void;
 }
 
-export function MembersPanel({ members, onMembersChange }: MembersPanelProps): React.ReactElement {
+export function MembersPanel({ members, isEditor, onMembersChange }: MembersPanelProps): React.ReactElement {
+  const { confirm, ConfirmDialog } = useConfirm();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -46,18 +49,26 @@ export function MembersPanel({ members, onMembersChange }: MembersPanelProps): R
   };
 
   const handleDelete = async (id: number): Promise<void> => {
-    if (!confirm('Remove this team member? Their tasks will become unassigned.')) return;
+    const ok = await confirm({
+      title: 'Remove team member',
+      description: 'Their tasks will become unassigned.',
+      confirmLabel: 'Remove',
+    });
+    if (!ok) return;
     await api.deleteMember(id).catch(console.error);
     onMembersChange();
   };
 
   return (
     <Box>
+      {ConfirmDialog}
       <Flex justify="between" align="center" mb="3">
         <Text size="4" weight="bold">Team Members</Text>
-        <Button size="2" title="Add team member" onClick={openCreate}>
-          <Plus size={15} /> Add Member
-        </Button>
+        {isEditor && (
+          <Button size="2" title="Add team member" onClick={openCreate}>
+            <Plus size={15} /> Add Member
+          </Button>
+        )}
       </Flex>
 
       <Flex direction="column" gap="2">
@@ -103,6 +114,7 @@ export function MembersPanel({ members, onMembersChange }: MembersPanelProps): R
                 color="red"
                 title="Remove member"
                 aria-label="Remove member"
+                style={{ visibility: isEditor ? 'visible' : 'hidden' }}
                 onClick={() => handleDelete(member.id)}
               >
                 <Trash size={14} />

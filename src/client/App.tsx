@@ -1,39 +1,50 @@
 /**
- * App — root component, navigation, and data loading for TeamTracker.
+ * App — root component, navigation, data loading, and auth-gated UI.
+ * Optimistic updates: mutations update local state immediately and
+ * roll back on failure rather than waiting for a full re-fetch.
  * @module client/App
  */
 import React, { useState, useEffect, useCallback } from 'react';
-import { Flex, Box, Text, Button, Separator } from '@radix-ui/themes';
+import { Flex, Box, Text, Button, Separator, Avatar, DropdownMenu, Badge } from '@radix-ui/themes';
 import {
-  SquaresFour, ChartBar, Users, Kanban, Lightning
+  SquaresFour, ChartBar, Users, Kanban, Lightning, SignOut, UserCircle, ShieldCheck
 } from '@phosphor-icons/react';
 import { KanbanBoard } from './components/KanbanBoard';
 import { TaskDialog } from './components/TaskDialog';
 import { SprintPanel } from './components/SprintPanel';
 import { MembersPanel } from './components/MembersPanel';
 import { Dashboard } from './components/Dashboard';
+import { AdminPanel } from './components/AdminPanel';
+import { LoginPage } from './components/LoginPage';
+import { useAuth } from './hooks/useAuth';
+import { useConfirm } from './hooks/useConfirm';
 import type { Task, Member, Sprint, TaskStatus, CreateTaskInput, UpdateTaskInput } from '../shared/types';
 import * as api from './api';
 
-type NavTab = 'board' | 'dashboard' | 'sprints' | 'members';
-
-const NAV: { id: NavTab; label: string; icon: React.ReactNode }[] = [
-  { id: 'board', label: 'Board', icon: <Kanban size={16} /> },
-  { id: 'dashboard', label: 'Dashboard', icon: <ChartBar size={16} /> },
-  { id: 'sprints', label: 'Sprints', icon: <Lightning size={16} /> },
-  { id: 'members', label: 'Team', icon: <Users size={16} /> },
-];
+type NavTab = 'board' | 'dashboard' | 'sprints' | 'members' | 'admin';
 
 export default function App(): React.ReactElement {
+  const { user, loading: authLoading, logout } = useAuth();
+  const isEditor = user?.role === 'editor' || user?.role === 'admin';
+  const isAdmin = user?.role === 'admin';
+
+  const [showLogin, setShowLogin] = useState(false);
   const [activeTab, setActiveTab] = useState<NavTab>('board');
+
+  // Core data state
   const [tasks, setTasks] = useState<Task[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
   const [sprints, setSprints] = useState<Sprint[]>([]);
+
   const [taskDialogOpen, setTaskDialogOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<Task | undefined>();
   const [defaultStatus, setDefaultStatus] = useState<TaskStatus>('todo');
   const [loading, setLoading] = useState(true);
 
+  // Styled confirm dialog (replaces window.confirm)
+  const { confirm, ConfirmDialog } = useConfirm();
+
+  // ── Data loaders ──────────────────────────────────────────────────────────
   const loadTasks = useCallback(async (): Promise<void> => {
     const data = await api.fetchTasks().catch(() => [] as Task[]);
     setTasks(data);
@@ -54,6 +65,8 @@ export default function App(): React.ReactElement {
     Promise.all([loadTasks(), loadMembers(), loadSprints()]).finally(() => setLoading(false));
   }, [loadTasks, loadMembers, loadSprints]);
 
+  // ── Task mutations (optimistic) ───────────────────────────────────────────
+
   const openCreateTask = (status: TaskStatus = 'todo'): void => {
     setEditingTask(undefined);
     setDefaultStatus(status);
@@ -67,15 +80,107 @@ export default function App(): React.ReactElement {
 
   const handleSaveTask = async (input: CreateTaskInput): Promise<void> => {
     if (editingTask) {
-      await api.updateTask(editingTask.id, input as UpdateTaskInput);
+      // Optimistic update for edits
+      setTasks((prev) =>
+        prev.map((t) => t.id === editingTask.id ? { ...t, ...input } as Task : t)
+      );
+      try {
+        const updated = await api.updateTask(editingTask.id, input as UpdateTaskInput);
+        setTasks((prev) => prev.map((t) => t.id === updated.id ? updated : t));
+      } catch {
+        await loadTasks(); // rollback
+      }
     } else {
-      await api.createTask(input);
+      // Optimistic add with a temp id
+      const tempId = -Date.now();
+      const optimistic: Task = {
+        id: tempId,
+        title: input.title,
+        description: input.description ?? '',
+        status: input.status ?? defaultStatus,
+        priority: input.priority ?? 'medium',
+        assignee_id: input.assignee_id ?? null,
+        sprint_id: input.sprint_id ?? null,
+        labels: input.labels ?? '',
+        due_date: input.due_date ?? null,
+        position: 9999,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+        assignee_name: members.find((m) => m.id === input.assignee_id)?.name,
+        assignee_color: members.find((m) => m.id === input.assignee_id)?.avatar_color,
+        sprint_name: sprints.find((s) => s.id === input.sprint_id)?.name,
+      };
+      setTasks((prev) => [...prev, optimistic]);
+      try {
+        const created = await api.createTask(input);
+        setTasks((prev) => prev.map((t) => t.id === tempId ? created : t));
+      } catch {
+        setTasks((prev) => prev.filter((t) => t.id !== tempId)); // rollback
+      }
     }
-    await loadTasks();
   };
+
+  const handleDeleteTask = async (id: number): Promise<void> => {
+    const ok = await confirm({
+      title: 'Delete task',
+      description: 'This task will be permanently deleted.',
+      confirmLabel: 'Delete',
+    });
+    if (!ok) return;
+    // Optimistic remove
+    setTasks((prev) => prev.filter((t) => t.id !== id));
+    try {
+      await api.deleteTask(id);
+    } catch {
+      await loadTasks(); // rollback
+    }
+  };
+
+  const handleMoveTask = async (id: number, status: TaskStatus, position: number): Promise<void> => {
+    // Optimistic status change
+    setTasks((prev) =>
+      prev.map((t) => t.id === id ? { ...t, status, position } : t)
+    );
+    try {
+      const updated = await api.moveTask(id, status, position);
+      setTasks((prev) => prev.map((t) => t.id === updated.id ? updated : t));
+    } catch {
+      await loadTasks(); // rollback
+    }
+  };
+
+  const handleLogout = async (): Promise<void> => {
+    await logout();
+  };
+
+  // Auth is still being determined
+  if (authLoading) {
+    return (
+      <Flex align="center" justify="center" style={{ height: '100vh' }}>
+        <Text color="gray">Loading…</Text>
+      </Flex>
+    );
+  }
+
+  if (showLogin) {
+    return <LoginPage onSuccess={() => setShowLogin(false)} />;
+  }
+
+  const NAV: { id: NavTab; label: string; icon: React.ReactNode; adminOnly?: boolean }[] = [
+    { id: 'board', label: 'Board', icon: <Kanban size={16} /> },
+    { id: 'dashboard', label: 'Dashboard', icon: <ChartBar size={16} /> },
+    { id: 'sprints', label: 'Sprints', icon: <Lightning size={16} /> },
+    { id: 'members', label: 'Team', icon: <Users size={16} /> },
+    { id: 'admin', label: 'Users', icon: <ShieldCheck size={16} />, adminOnly: true },
+  ];
+
+  const visibleNav = NAV.filter((item) => !item.adminOnly || isAdmin);
 
   return (
     <Flex style={{ height: '100vh', overflow: 'hidden' }}>
+      {/* Styled confirm dialog (portal-rendered) */}
+      {ConfirmDialog}
+
       {/* Sidebar */}
       <Box
         style={{
@@ -96,7 +201,7 @@ export default function App(): React.ReactElement {
 
         <Separator size="4" mb="2" />
 
-        {NAV.map((item) => (
+        {visibleNav.map((item) => (
           <Button
             key={item.id}
             variant={activeTab === item.id ? 'solid' : 'ghost'}
@@ -113,7 +218,7 @@ export default function App(): React.ReactElement {
 
         <Box style={{ flex: 1 }} />
 
-        {activeTab === 'board' && (
+        {isEditor && activeTab === 'board' && (
           <Button
             size="2"
             title="Create new task"
@@ -121,6 +226,61 @@ export default function App(): React.ReactElement {
             style={{ width: '100%' }}
           >
             + New Task
+          </Button>
+        )}
+
+        <Separator size="4" my="2" />
+
+        {/* User area */}
+        {user ? (
+          <DropdownMenu.Root>
+            <DropdownMenu.Trigger>
+              <Flex
+                align="center"
+                gap="2"
+                px="2"
+                py="1"
+                style={{ borderRadius: 'var(--radius-2)', cursor: 'pointer' }}
+                role="button"
+                aria-label="User menu"
+              >
+                <Avatar
+                  size="1"
+                  fallback={user.username[0].toUpperCase()}
+                  color="accent"
+                  radius="full"
+                />
+                <Box style={{ flex: 1, minWidth: 0 }}>
+                  <Text size="2" weight="medium" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'block' }}>
+                    {user.username}
+                  </Text>
+                  <Badge size="1" color={isAdmin ? 'purple' : 'blue'} variant="soft">
+                    {user.role}
+                  </Badge>
+                </Box>
+              </Flex>
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Content>
+              <DropdownMenu.Item disabled>
+                <UserCircle size={14} />
+                {user.email}
+              </DropdownMenu.Item>
+              <DropdownMenu.Separator />
+              <DropdownMenu.Item color="red" onClick={handleLogout}>
+                <SignOut size={14} />
+                Sign out
+              </DropdownMenu.Item>
+            </DropdownMenu.Content>
+          </DropdownMenu.Root>
+        ) : (
+          <Button
+            size="2"
+            variant="soft"
+            title="Sign in to edit"
+            onClick={() => setShowLogin(true)}
+            style={{ width: '100%' }}
+          >
+            Sign in
           </Button>
         )}
       </Box>
@@ -145,15 +305,20 @@ export default function App(): React.ReactElement {
               <Box style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
                 <Flex justify="between" align="center" mb="3">
                   <Text size="5" weight="bold">Kanban Board</Text>
-                  <Button size="2" title="Create new task" onClick={() => openCreateTask('todo')}>
-                    + New Task
-                  </Button>
+                  {isEditor && (
+                    <Button size="2" title="Create new task" onClick={() => openCreateTask('todo')}>
+                      + New Task
+                    </Button>
+                  )}
                 </Flex>
                 <Box style={{ flex: 1, overflow: 'hidden' }}>
                   <KanbanBoard
                     tasks={tasks}
+                    isEditor={isEditor}
                     onTasksChange={loadTasks}
                     onEditTask={openEditTask}
+                    onDeleteTask={handleDeleteTask}
+                    onMoveTask={handleMoveTask}
                     onCreateTask={openCreateTask}
                   />
                 </Box>
@@ -163,26 +328,37 @@ export default function App(): React.ReactElement {
             {activeTab === 'dashboard' && <Dashboard />}
 
             {activeTab === 'sprints' && (
-              <SprintPanel sprints={sprints} onSprintsChange={loadSprints} />
+              <SprintPanel
+                sprints={sprints}
+                isEditor={isEditor}
+                onSprintsChange={loadSprints}
+              />
             )}
 
             {activeTab === 'members' && (
-              <MembersPanel members={members} onMembersChange={loadMembers} />
+              <MembersPanel
+                members={members}
+                isEditor={isEditor}
+                onMembersChange={loadMembers}
+              />
             )}
+
+            {activeTab === 'admin' && isAdmin && <AdminPanel />}
           </>
         )}
       </Box>
 
-      {/* Task dialog */}
-      <TaskDialog
-        open={taskDialogOpen}
-        task={editingTask}
-        defaultStatus={defaultStatus}
-        members={members}
-        sprints={sprints}
-        onSave={handleSaveTask}
-        onClose={() => setTaskDialogOpen(false)}
-      />
+      {isEditor && (
+        <TaskDialog
+          open={taskDialogOpen}
+          task={editingTask}
+          defaultStatus={defaultStatus}
+          members={members}
+          sprints={sprints}
+          onSave={handleSaveTask}
+          onClose={() => setTaskDialogOpen(false)}
+        />
+      )}
     </Flex>
   );
 }

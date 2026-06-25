@@ -4,11 +4,14 @@
  */
 import express from 'express';
 import path from 'path';
+import cookieParser from 'cookie-parser';
 import { getDb } from './storage/db';
+import { extractUser } from './middleware/auth';
 import taskRoutes from './routes/tasks';
 import memberRoutes from './routes/members';
 import sprintRoutes from './routes/sprints';
 import reportRoutes from './routes/reports';
+import authRoutes from './routes/auth';
 
 const app = express();
 const PORT = process.env.PORT ? Number(process.env.PORT) : 3333;
@@ -17,8 +20,13 @@ const PORT = process.env.PORT ? Number(process.env.PORT) : 3333;
 getDb();
 
 app.use(express.json());
+app.use(cookieParser());
+
+// Attach user to every request (non-blocking — public routes still work)
+app.use(extractUser);
 
 // API routes
+app.use('/api/auth', authRoutes);
 app.use('/api/tasks', taskRoutes);
 app.use('/api/members', memberRoutes);
 app.use('/api/sprints', sprintRoutes);

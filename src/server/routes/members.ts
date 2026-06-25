@@ -1,9 +1,11 @@
 /**
  * Member REST API routes for TeamTracker.
+ * GET is public; writes require auth.
  * @module server/routes/members
  */
 import { Router } from 'express';
 import * as MemberStore from '../storage/members';
+import { requireAuth } from '../middleware/auth';
 import type { CreateMemberInput } from '../../shared/types';
 
 const router = Router();
@@ -12,7 +14,7 @@ router.get('/', (_req, res) => {
   res.json(MemberStore.getAllMembers());
 });
 
-router.post('/', (req, res) => {
+router.post('/', requireAuth, (req, res) => {
   const input = req.body as CreateMemberInput;
   if (!input.name?.trim() || !input.email?.trim()) {
     return res.status(400).json({ error: 'Name and email are required' });
@@ -29,13 +31,13 @@ router.post('/', (req, res) => {
   }
 });
 
-router.patch('/:id', (req, res) => {
+router.patch('/:id', requireAuth, (req, res) => {
   const member = MemberStore.updateMember(Number(req.params.id), req.body);
   if (!member) return res.status(404).json({ error: 'Member not found' });
   res.json(member);
 });
 
-router.delete('/:id', (req, res) => {
+router.delete('/:id', requireAuth, (req, res) => {
   const deleted = MemberStore.deleteMember(Number(req.params.id));
   if (!deleted) return res.status(404).json({ error: 'Member not found' });
   res.status(204).send();

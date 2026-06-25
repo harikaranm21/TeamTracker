@@ -52,13 +52,31 @@ function initSchema(db: Database.Database): void {
       assignee_id INTEGER REFERENCES members(id) ON DELETE SET NULL,
       sprint_id INTEGER REFERENCES sprints(id) ON DELETE SET NULL,
       labels TEXT NOT NULL DEFAULT '',
+      due_date TEXT,
       position INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
+    CREATE TABLE IF NOT EXISTS users (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      username TEXT NOT NULL UNIQUE,
+      email TEXT NOT NULL UNIQUE,
+      password_hash TEXT NOT NULL,
+      role TEXT NOT NULL DEFAULT 'pending' CHECK(role IN ('pending', 'editor', 'admin')),
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
     CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(status);
     CREATE INDEX IF NOT EXISTS idx_tasks_sprint ON tasks(sprint_id);
     CREATE INDEX IF NOT EXISTS idx_tasks_assignee ON tasks(assignee_id);
+    CREATE INDEX IF NOT EXISTS idx_users_username ON users(username);
   `);
+
+  // Migrations: safely add columns to existing databases
+  const taskCols = db.pragma('table_info(tasks)') as { name: string }[];
+  const colNames = taskCols.map((c) => c.name);
+  if (!colNames.includes('due_date')) {
+    db.exec('ALTER TABLE tasks ADD COLUMN due_date TEXT');
+  }
 }

@@ -1,5 +1,6 @@
 /**
  * KanbanBoard — drag-and-drop board with four status columns.
+ * All mutations are delegated up to App via callbacks (optimistic updates live there).
  * @module components/KanbanBoard
  */
 import React, { useState } from 'react';
@@ -7,7 +8,6 @@ import { Box, Flex, Text, Button, ScrollArea, Badge } from '@radix-ui/themes';
 import { Plus } from '@phosphor-icons/react';
 import { TaskCard } from './TaskCard';
 import type { Task, TaskStatus } from '../../shared/types';
-import * as api from '../api';
 
 const COLUMNS: { status: TaskStatus; label: string; color: string }[] = [
   { status: 'todo', label: 'To Do', color: 'var(--gray-9)' },
@@ -18,47 +18,43 @@ const COLUMNS: { status: TaskStatus; label: string; color: string }[] = [
 
 export interface KanbanBoardProps {
   tasks: Task[];
+  isEditor: boolean;
   onTasksChange: () => void;
   onEditTask: (task: Task) => void;
+  onDeleteTask: (id: number) => void;
+  onMoveTask: (id: number, status: TaskStatus, position: number) => void;
   onCreateTask: (status: TaskStatus) => void;
 }
 
-export function KanbanBoard({ tasks, onTasksChange, onEditTask, onCreateTask }: KanbanBoardProps): React.ReactElement {
+export function KanbanBoard({
+  tasks, isEditor, onTasksChange, onEditTask, onDeleteTask, onMoveTask, onCreateTask
+}: KanbanBoardProps): React.ReactElement {
   const [dragOverCol, setDragOverCol] = useState<TaskStatus | null>(null);
-  const [dragTaskId, setDragTaskId] = useState<number | null>(null);
 
   const tasksByStatus = (status: TaskStatus): Task[] =>
     tasks.filter((t) => t.status === status);
 
   const handleDragStart = (e: React.DragEvent, taskId: number): void => {
-    setDragTaskId(taskId);
+    if (!isEditor) return;
     e.dataTransfer.effectAllowed = 'move';
     e.dataTransfer.setData('taskId', String(taskId));
   };
 
   const handleDragOver = (e: React.DragEvent, status: TaskStatus): void => {
+    if (!isEditor) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = 'move';
     setDragOverCol(status);
   };
 
-  const handleDrop = async (e: React.DragEvent, status: TaskStatus): Promise<void> => {
+  const handleDrop = (e: React.DragEvent, status: TaskStatus): void => {
+    if (!isEditor) return;
     e.preventDefault();
     const taskId = Number(e.dataTransfer.getData('taskId'));
     setDragOverCol(null);
-    setDragTaskId(null);
     if (!taskId) return;
-
     const colTasks = tasksByStatus(status);
-    const newPosition = colTasks.length;
-    await api.moveTask(taskId, status, newPosition).catch(console.error);
-    onTasksChange();
-  };
-
-  const handleDelete = async (id: number): Promise<void> => {
-    if (!confirm('Delete this task?')) return;
-    await api.deleteTask(id).catch(console.error);
-    onTasksChange();
+    onMoveTask(taskId, status, colTasks.length);
   };
 
   return (
@@ -79,42 +75,19 @@ export function KanbanBoard({ tasks, onTasksChange, onEditTask, onCreateTask }: 
               gap: 8,
             }}
           >
-            {/* Column header */}
             <Flex
               align="center"
               gap="2"
               px="2"
               py="1"
-              style={{
-                borderRadius: 'var(--radius-2)',
-                background: 'var(--gray-a2)',
-              }}
+              style={{ borderRadius: 'var(--radius-2)', background: 'var(--gray-a2)' }}
             >
-              <Box
-                style={{
-                  width: 10,
-                  height: 10,
-                  borderRadius: '50%',
-                  background: col.color,
-                  flexShrink: 0,
-                }}
-              />
-              <Text size="2" weight="medium" style={{ flex: 1 }}>
-                {col.label}
-              </Text>
-              <Badge size="1" variant="soft" color="gray">
-                {colTasks.length}
-              </Badge>
+              <Box style={{ width: 10, height: 10, borderRadius: '50%', background: col.color, flexShrink: 0 }} />
+              <Text size="2" weight="medium" style={{ flex: 1 }}>{col.label}</Text>
+              <Badge size="1" variant="soft" color="gray">{colTasks.length}</Badge>
             </Flex>
 
-            {/* Drop zone */}
-            <ScrollArea
-              style={{
-                flex: 1,
-                minHeight: 120,
-                maxHeight: 'calc(100vh - 200px)',
-              }}
-            >
+            <ScrollArea style={{ flex: 1, minHeight: 120, maxHeight: 'calc(100vh - 200px)' }}>
               <Flex
                 direction="column"
                 gap="2"
@@ -134,8 +107,9 @@ export function KanbanBoard({ tasks, onTasksChange, onEditTask, onCreateTask }: 
                   <TaskCard
                     key={task.id}
                     task={task}
+                    isEditor={isEditor}
                     onEdit={onEditTask}
-                    onDelete={handleDelete}
+                    onDelete={onDeleteTask}
                     onDragStart={handleDragStart}
                   />
                 ))}
@@ -147,18 +121,19 @@ export function KanbanBoard({ tasks, onTasksChange, onEditTask, onCreateTask }: 
               </Flex>
             </ScrollArea>
 
-            {/* Add task button */}
-            <Button
-              size="1"
-              variant="ghost"
-              color="gray"
-              title={`Add task to ${col.label}`}
-              onClick={() => onCreateTask(col.status)}
-              style={{ width: '100%' }}
-            >
-              <Plus size={13} />
-              Add task
-            </Button>
+            {isEditor && (
+              <Button
+                size="1"
+                variant="ghost"
+                color="gray"
+                title={`Add task to ${col.label}`}
+                onClick={() => onCreateTask(col.status)}
+                style={{ width: '100%' }}
+              >
+                <Plus size={13} />
+                Add task
+              </Button>
+            )}
           </Box>
         );
       })}

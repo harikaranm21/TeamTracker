@@ -10,9 +10,11 @@ import {
 import { Plus, Trash, PencilSimple } from '@phosphor-icons/react';
 import type { Sprint, CreateSprintInput } from '../../shared/types';
 import * as api from '../api';
+import { useConfirm } from '../hooks/useConfirm';
 
 export interface SprintPanelProps {
   sprints: Sprint[];
+  isEditor: boolean;
   onSprintsChange: () => void;
 }
 
@@ -22,7 +24,8 @@ const STATUS_COLORS: Record<string, 'gray' | 'blue' | 'green'> = {
   completed: 'green',
 };
 
-export function SprintPanel({ sprints, onSprintsChange }: SprintPanelProps): React.ReactElement {
+export function SprintPanel({ sprints, isEditor, onSprintsChange }: SprintPanelProps): React.ReactElement {
+  const { confirm, ConfirmDialog } = useConfirm();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editSprint, setEditSprint] = useState<Sprint | undefined>();
   const [name, setName] = useState('');
@@ -75,18 +78,26 @@ export function SprintPanel({ sprints, onSprintsChange }: SprintPanelProps): Rea
   };
 
   const handleDelete = async (id: number): Promise<void> => {
-    if (!confirm('Delete this sprint? Tasks will be unassigned from it.')) return;
+    const ok = await confirm({
+      title: 'Delete sprint',
+      description: 'Tasks assigned to this sprint will become unscheduled.',
+      confirmLabel: 'Delete',
+    });
+    if (!ok) return;
     await api.deleteSprint(id).catch(console.error);
     onSprintsChange();
   };
 
   return (
     <Box>
+      {ConfirmDialog}
       <Flex justify="between" align="center" mb="3">
         <Text size="4" weight="bold">Sprints</Text>
-        <Button size="2" title="Create sprint" onClick={openCreate}>
-          <Plus size={15} /> New Sprint
-        </Button>
+        {isEditor && (
+          <Button size="2" title="Create sprint" onClick={openCreate}>
+            <Plus size={15} /> New Sprint
+          </Button>
+        )}
       </Flex>
 
       <Flex direction="column" gap="2">
@@ -116,26 +127,30 @@ export function SprintPanel({ sprints, onSprintsChange }: SprintPanelProps): Rea
                 </Text>
               </Flex>
               <Flex gap="1">
-                <IconButton
-                  size="1"
-                  variant="ghost"
-                  color="gray"
-                  title="Edit sprint"
-                  aria-label="Edit sprint"
-                  onClick={() => openEdit(sprint)}
-                >
-                  <PencilSimple size={14} />
-                </IconButton>
-                <IconButton
-                  size="1"
-                  variant="ghost"
-                  color="red"
-                  title="Delete sprint"
-                  aria-label="Delete sprint"
-                  onClick={() => handleDelete(sprint.id)}
-                >
-                  <Trash size={14} />
-                </IconButton>
+                {isEditor && (
+                  <>
+                    <IconButton
+                      size="1"
+                      variant="ghost"
+                      color="gray"
+                      title="Edit sprint"
+                      aria-label="Edit sprint"
+                      onClick={() => openEdit(sprint)}
+                    >
+                      <PencilSimple size={14} />
+                    </IconButton>
+                    <IconButton
+                      size="1"
+                      variant="ghost"
+                      color="red"
+                      title="Delete sprint"
+                      aria-label="Delete sprint"
+                      onClick={() => handleDelete(sprint.id)}
+                    >
+                      <Trash size={14} />
+                    </IconButton>
+                  </>
+                )}
               </Flex>
             </Flex>
           </Box>

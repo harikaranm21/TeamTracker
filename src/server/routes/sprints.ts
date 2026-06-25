@@ -1,9 +1,11 @@
 /**
  * Sprint REST API routes for TeamTracker.
+ * GET is public; writes require auth.
  * @module server/routes/sprints
  */
 import { Router } from 'express';
 import * as SprintStore from '../storage/sprints';
+import { requireAuth } from '../middleware/auth';
 import type { CreateSprintInput, UpdateSprintInput } from '../../shared/types';
 
 const router = Router();
@@ -18,7 +20,7 @@ router.get('/:id', (req, res) => {
   res.json(sprint);
 });
 
-router.post('/', (req, res) => {
+router.post('/', requireAuth, (req, res) => {
   const input = req.body as CreateSprintInput;
   if (!input.name?.trim() || !input.start_date || !input.end_date) {
     return res.status(400).json({ error: 'Name, start_date, and end_date are required' });
@@ -27,14 +29,14 @@ router.post('/', (req, res) => {
   res.status(201).json(sprint);
 });
 
-router.patch('/:id', (req, res) => {
+router.patch('/:id', requireAuth, (req, res) => {
   const input = req.body as UpdateSprintInput;
   const sprint = SprintStore.updateSprint(Number(req.params.id), input);
   if (!sprint) return res.status(404).json({ error: 'Sprint not found' });
   res.json(sprint);
 });
 
-router.delete('/:id', (req, res) => {
+router.delete('/:id', requireAuth, (req, res) => {
   const deleted = SprintStore.deleteSprint(Number(req.params.id));
   if (!deleted) return res.status(404).json({ error: 'Sprint not found' });
   res.status(204).send();

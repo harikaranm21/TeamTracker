@@ -6,6 +6,36 @@
 export type TaskStatus = 'todo' | 'in_progress' | 'review' | 'done';
 export type TaskPriority = 'high' | 'medium' | 'low';
 
+// ── Auth types ────────────────────────────────────────────────────────────────
+
+export interface User {
+  id: number;
+  username: string;
+  email: string;
+  password_hash: string;
+  role: 'pending' | 'editor' | 'admin';
+  created_at: string;
+}
+
+export interface CreateUserInput {
+  username: string;
+  email: string;
+  password: string;
+}
+
+export interface JwtPayload {
+  id: number;
+  username: string;
+  role: 'pending' | 'editor' | 'admin';
+}
+
+export interface AuthUser {
+  id: number;
+  username: string;
+  email: string;
+  role: 'pending' | 'editor' | 'admin';
+}
+
 export interface Member {
   id: number;
   name: string;
@@ -32,6 +62,7 @@ export interface Task {
   assignee_id: number | null;
   sprint_id: number | null;
   labels: string;
+  due_date: string | null;
   position: number;
   created_at: string;
   updated_at: string;
@@ -49,6 +80,7 @@ export interface CreateTaskInput {
   assignee_id?: number | null;
   sprint_id?: number | null;
   labels?: string;
+  due_date?: string | null;
 }
 
 export interface UpdateTaskInput extends Partial<CreateTaskInput> {

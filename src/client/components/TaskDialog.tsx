@@ -8,6 +8,7 @@ import {
   Select, Text, Box
 } from '@radix-ui/themes';
 import type { Task, Member, Sprint, TaskStatus, TaskPriority, CreateTaskInput } from '../../shared/types';
+import { formatDueDate, isDueOverdue, isDueSoon } from '../utils/date';
 
 export interface TaskDialogProps {
   /** Whether the dialog is open */
@@ -32,6 +33,7 @@ export function TaskDialog({
   const [assigneeId, setAssigneeId] = useState<string>('none');
   const [sprintId, setSprintId] = useState<string>('none');
   const [labels, setLabels] = useState('');
+  const [dueDate, setDueDate] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -44,6 +46,7 @@ export function TaskDialog({
       setAssigneeId(task?.assignee_id ? String(task.assignee_id) : 'none');
       setSprintId(task?.sprint_id ? String(task.sprint_id) : 'none');
       setLabels(task?.labels ?? '');
+      setDueDate(task?.due_date ?? '');
       setError('');
     }
   }, [open, task, defaultStatus]);
@@ -60,6 +63,7 @@ export function TaskDialog({
         assignee_id: assigneeId === 'none' ? null : Number(assigneeId),
         sprint_id: sprintId === 'none' ? null : Number(sprintId),
         labels,
+        due_date: dueDate || null,
       });
       onClose();
     } catch (err) {
@@ -167,6 +171,19 @@ export function TaskDialog({
               placeholder="frontend, bug, feature (comma-separated)"
               value={labels}
               onChange={(e) => setLabels(e.target.value)}
+            />
+          </Box>
+
+          <Box>
+            <Text as="label" size="2" weight="medium" htmlFor="task-due">
+              Due Date
+            </Text>
+            <TextField.Root
+              id="task-due"
+              mt="1"
+              type="date"
+              value={dueDate}
+              onChange={(e) => setDueDate(e.target.value)}
             />
           </Box>
 
