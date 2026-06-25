@@ -1,14 +1,14 @@
 /**
- * SprintPanel — renamed to "Month" in UI. Manages monthly work periods.
- * Status is auto-derived from dates: active if current month, completed if past.
+ * SprintPanel — monthly work periods.
+ * Status is manually set by the user: active or completed.
  * @module components/SprintPanel
  */
 import React, { useState } from 'react';
 import {
   Box, Flex, Text, Button, Badge, Dialog,
-  TextField, IconButton
+  TextField, Select, IconButton
 } from '@radix-ui/themes';
-import { Plus, Trash, PencilSimple, CheckCircle } from '@phosphor-icons/react';
+import { Plus, Trash, PencilSimple } from '@phosphor-icons/react';
 import type { Sprint, CreateSprintInput } from '../../shared/types';
 import * as api from '../api';
 import { useConfirm } from '../hooks/useConfirm';
@@ -19,23 +19,16 @@ export interface SprintPanelProps {
   onSprintsChange: () => void;
 }
 
-/** Derive status — respects manual 'completed', auto-sets based on dates otherwise. */
-function deriveStatus(sprint: Sprint): 'active' | 'completed' {
-  // If manually marked completed, respect that
-  if (sprint.status === 'completed') return 'completed';
-  const today = new Date().toISOString().slice(0, 10);
-  if (sprint.end_date < today) return 'completed';
-  return 'active';
-}
-
 const STATUS_COLORS: Record<string, 'blue' | 'green'> = {
   active: 'blue',
   completed: 'green',
+  planning: 'blue', // treat old planning as active
 };
 
 const STATUS_LABELS: Record<string, string> = {
   active: 'Active',
   completed: 'Completed',
+  planning: 'Active',
 };
 
 export function SprintPanel({ sprints, isEditor, onSprintsChange }: SprintPanelProps): React.ReactElement {
@@ -45,19 +38,20 @@ export function SprintPanel({ sprints, isEditor, onSprintsChange }: SprintPanelP
   const [name, setName] = useState('');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
+  const [status, setStatus] = useState<'active' | 'completed'>('active');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
   const openCreate = (): void => {
     setEditSprint(undefined);
     setName('');
-    // Default to current month
     const now = new Date();
     const y = now.getFullYear();
     const m = String(now.getMonth() + 1).padStart(2, '0');
     const lastDay = new Date(y, now.getMonth() + 1, 0).getDate();
     setStartDate(`${y}-${m}-01`);
     setEndDate(`${y}-${m}-${lastDay}`);
+    setStatus('active');
     setError('');
     setDialogOpen(true);
   };
@@ -67,6 +61,7 @@ export function SprintPanel({ sprints, isEditor, onSprintsChange }: SprintPanelP
     setName(sprint.name);
     setStartDate(sprint.start_date);
     setEndDate(sprint.end_date);
+    setStatus(sprint.status === 'completed' ? 'completed' : 'active');
     setError('');
     setDialogOpen(true);
   };
@@ -82,7 +77,6 @@ export function SprintPanel({ sprints, isEditor, onSprintsChange }: SprintPanelP
     }
     setSaving(true);
     try {
-      const status = deriveStatus({ ...editSprint, start_date: startDate, end_date: endDate, status: editSprint?.status ?? 'active' } as Sprint);
       const input: CreateSprintInput = {
         name: name.trim(),
         start_date: startDate,
@@ -103,11 +97,6 @@ export function SprintPanel({ sprints, isEditor, onSprintsChange }: SprintPanelP
     }
   };
 
-  const handleMarkComplete = async (sprint: Sprint): Promise<void> => {
-    await api.updateSprint(sprint.id, { status: 'completed' });
-    onSprintsChange();
-  };
-
   const handleDelete = async (id: number): Promise<void> => {
     const ok = await confirm({
       title: 'Delete month',
@@ -119,20 +108,18 @@ export function SprintPanel({ sprints, isEditor, onSprintsChange }: SprintPanelP
     onSprintsChange();
   };
 
-  // Sort: active first, then completed by end date desc
-  const sorted = [...sprints].sort((a, b) => {
-    const sa = deriveStatus(a);
-    const sb = deriveStatus(b);
-    if (sa === 'active' && sb !== 'active') return -1;
-    if (sb === 'active' && sa !== 'active') return 1;
-    return b.end_date.localeCompare(a.end_date);
-  });
-
   const formatDateRange = (start: string, end: string): string => {
     const s = new Date(start + 'T00:00:00');
     const e = new Date(end + 'T00:00:00');
     return `${s.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })} → ${e.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`;
   };
+
+  // Sort: active first, then by start date desc
+  const sorted = [...sprints].sort((a, b) => {
+    if (a.status !== 'completed' && b.status === 'completed') return -1;
+    if (a.status === 'completed' && b.status !== 'completed') return 1;
+    return b.start_date.localeCompare(a.start_date);
+  });
 
   return (
     <Box>
@@ -151,14 +138,14 @@ export function SprintPanel({ sprints, isEditor, onSprintsChange }: SprintPanelP
           <Text size="2" color="gray">No months yet. Create one to start planning.</Text>
         )}
         {sorted.map((sprint) => {
-          const status = deriveStatus(sprint);
+          const displayStatus = sprint.status === 'completed' ? 'completed' : 'active';
           return (
             <Box
               key={sprint.id}
               p="3"
               style={{
                 background: 'var(--color-panel-solid)',
-                border: status === 'active'
+                border: displayStatus === 'active'
                   ? '1px solid var(--blue-a6)'
                   : '1px solid var(--gray-a4)',
                 borderRadius: 'var(--radius-3)',
@@ -168,8 +155,8 @@ export function SprintPanel({ sprints, isEditor, onSprintsChange }: SprintPanelP
                 <Flex direction="column" gap="1">
                   <Flex align="center" gap="2">
                     <Text size="3" weight="medium">{sprint.name}</Text>
-                    <Badge size="1" color={STATUS_COLORS[status]} variant="soft">
-                      {STATUS_LABELS[status]}
+                    <Badge size="1" color={STATUS_COLORS[displayStatus]} variant="soft">
+                      {STATUS_LABELS[displayStatus]}
                     </Badge>
                   </Flex>
                   <Text size="1" color="gray">
@@ -178,17 +165,6 @@ export function SprintPanel({ sprints, isEditor, onSprintsChange }: SprintPanelP
                 </Flex>
                 {isEditor && (
                   <Flex gap="1" align="center">
-                    {status === 'active' && (
-                      <Button
-                        size="1"
-                        variant="soft"
-                        color="green"
-                        title="Mark this month as completed"
-                        onClick={() => handleMarkComplete(sprint)}
-                      >
-                        <CheckCircle size={13} /> Mark Done
-                      </Button>
-                    )}
                     <IconButton
                       size="1"
                       variant="ghost"
@@ -226,7 +202,7 @@ export function SprintPanel({ sprints, isEditor, onSprintsChange }: SprintPanelP
               <TextField.Root
                 id="sprint-name"
                 mt="1"
-                placeholder="June 2026"
+                placeholder="July 2026"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
               />
@@ -253,9 +229,16 @@ export function SprintPanel({ sprints, isEditor, onSprintsChange }: SprintPanelP
                 />
               </Box>
             </Flex>
-            <Text size="1" color="gray">
-              Status is set automatically: Active if end date is in the future, Completed if past.
-            </Text>
+            <Box>
+              <Text as="label" size="2" weight="medium">Status</Text>
+              <Select.Root value={status} onValueChange={(v) => setStatus(v as 'active' | 'completed')}>
+                <Select.Trigger mt="1" style={{ width: '100%' }} />
+                <Select.Content>
+                  <Select.Item value="active">Active</Select.Item>
+                  <Select.Item value="completed">Completed</Select.Item>
+                </Select.Content>
+              </Select.Root>
+            </Box>
             {error && <Text size="2" color="red">{error}</Text>}
           </Flex>
           <Flex gap="3" mt="4" justify="end">
