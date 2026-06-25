@@ -320,6 +320,7 @@ export default function App(): React.ReactElement {
                 <Box style={{ flex: 1, overflow: 'hidden' }}>
                   <KanbanBoard
                     tasks={tasks}
+                    members={members}
                     isEditor={isEditor}
                     onTasksChange={loadTasks}
                     onEditTask={openEditTask}

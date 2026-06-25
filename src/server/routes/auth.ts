@@ -4,6 +4,7 @@
  */
 import { Router } from 'express';
 import * as UserStore from '../storage/users';
+import * as MemberStore from '../storage/members';
 import { signToken, requireAuth, requireAdmin } from '../middleware/auth';
 import type { CreateUserInput } from '../../shared/types';
 
@@ -40,6 +41,8 @@ router.post('/register', (req, res) => {
   if (user.role === 'admin') {
     const token = signToken({ id: user.id, username: user.username, role: user.role });
     res.cookie('tt_token', token, COOKIE_OPTS);
+    // Auto-add as team member
+    try { MemberStore.createMember({ name: user.username, email: user.email }); } catch { /* ignore */ }
     return res.status(201).json({ user, token });
   }
 
@@ -68,6 +71,17 @@ router.post('/login', (req, res) => {
 
   const token = signToken({ id: user.id, username: user.username, role: user.role });
   res.cookie('tt_token', token, COOKIE_OPTS);
+
+  // Auto-add user as a team member if not already one
+  const existingMember = MemberStore.getAllMembers().find(
+    m => m.email === user.email
+  );
+  if (!existingMember) {
+    try {
+      MemberStore.createMember({ name: user.username, email: user.email });
+    } catch { /* ignore duplicate */ }
+  }
+
   res.json({ user: { id: user.id, username: user.username, email: user.email, role: user.role }, token });
 });
 
