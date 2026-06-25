@@ -1,3 +1,13 @@
+---
+title: TeamTracker
+emoji: 📋
+colorFrom: blue
+colorTo: purple
+sdk: docker
+app_port: 7860
+pinned: false
+---
+
 # TeamTracker
 
 Standalone team work tracking and reporting web app.  
