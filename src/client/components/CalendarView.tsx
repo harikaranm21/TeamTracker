@@ -68,7 +68,9 @@ function getSpan(ev: CalendarEvent): { startH: number; span: number } {
   if (!ev.start_time) return { startH: 0, span: 1 };
   const startH = parseInt(ev.start_time.split(':')[0], 10);
   if (!ev.end_time) return { startH, span: 1 };
-  const endH = parseInt(ev.end_time.split(':')[0], 10);
+  // Handle 23:59 as effectively hour 24
+  const endParts = ev.end_time.split(':');
+  const endH = endParts[1] === '59' ? parseInt(endParts[0], 10) + 1 : parseInt(endParts[0], 10);
   const span = Math.max(1, endH - startH);
   return { startH, span };
 }
@@ -211,11 +213,12 @@ interface GridRowProps {
 
 function GridRow({ dateStr, events, onCellClick, onDragSelect, onEdit, onDelete, onSleep }: GridRowProps): React.ReactElement {
   const label = formatRowLabel(dateStr);
-  const dragStart = useRef<number | null>(null);
-  const [dragEnd, setDragEnd] = useState<number | null>(null);
+  // Use state (not ref) for drag so highlight re-renders
+  const [dragStartH, setDragStartH] = useState<number | null>(null);
+  const [dragEndH, setDragEndH] = useState<number | null>(null);
+  const mouseDown = useRef(false);
 
-  // Build a map: hour → event that starts here (and its span)
-  // Also track which hours are "occupied" by a spanning event
+  // Build occupied map: hour → { ev, isStart }
   const occupied: Record<number, { ev: CalendarEvent; isStart: boolean }> = {};
   events.forEach(ev => {
     const { startH, span } = getSpan(ev);
@@ -224,103 +227,130 @@ function GridRow({ dateStr, events, onCellClick, onDragSelect, onEdit, onDelete,
     }
   });
 
-  const isDragging = dragStart.current !== null;
-  const dragMin = dragStart.current !== null && dragEnd !== null ? Math.min(dragStart.current, dragEnd) : null;
-  const dragMax = dragStart.current !== null && dragEnd !== null ? Math.max(dragStart.current, dragEnd) : null;
+  const dragMin = dragStartH !== null && dragEndH !== null ? Math.min(dragStartH, dragEndH) : null;
+  const dragMax = dragStartH !== null && dragEndH !== null ? Math.max(dragStartH, dragEndH) : null;
 
-  const handleMouseDown = (h: number): void => {
-    if (occupied[h]) return; // don't drag over existing
-    dragStart.current = h;
-    setDragEnd(h);
+  const handleMouseDown = (h: number, e: React.MouseEvent): void => {
+    if (occupied[h]) return;
+    e.preventDefault();
+    mouseDown.current = true;
+    setDragStartH(h);
+    setDragEndH(h);
   };
 
   const handleMouseEnter = (h: number): void => {
-    if (dragStart.current === null) return;
-    setDragEnd(h);
+    if (!mouseDown.current || dragStartH === null) return;
+    setDragEndH(h);
   };
 
   const handleMouseUp = (h: number): void => {
-    if (dragStart.current === null) return;
-    const sh = Math.min(dragStart.current, h);
-    const eh = Math.max(dragStart.current, h) + 1;
-    dragStart.current = null;
-    setDragEnd(null);
-    if (eh - sh < 1) { onCellClick(dateStr, sh); return; }
+    if (!mouseDown.current || dragStartH === null) return;
+    mouseDown.current = false;
+    const sh = Math.min(dragStartH, h);
+    const eh = Math.max(dragStartH, h) + 1;
+    setDragStartH(null);
+    setDragEndH(null);
     onDragSelect(dateStr, sh, eh);
   };
 
+  const handleGlobalMouseUp = (): void => {
+    if (!mouseDown.current) return;
+    mouseDown.current = false;
+    if (dragStartH !== null && dragEndH !== null) {
+      const sh = Math.min(dragStartH, dragEndH);
+      const eh = Math.max(dragStartH, dragEndH) + 1;
+      setDragStartH(null);
+      setDragEndH(null);
+      onDragSelect(dateStr, sh, eh);
+    }
+  };
+
+  // Build cells array — important: render one element per hour column
+  // Spanned events render as wide blocks, empty hours render as clickable cells
   const cells: React.ReactElement[] = [];
-  let h = 0;
-  while (h < 24) {
+  const rendered = new Set<number>(); // track which hours we've emitted a cell for
+
+  for (let h = 0; h < 24; h++) {
+    if (rendered.has(h)) continue;
     const slot = occupied[h];
+
     if (slot?.isStart) {
+      // Render a spanning block
       const { ev } = slot;
       const { startH, span } = getSpan(ev);
-      const isSleep = ev.event_type === 'other' && ev.title === 'Sleep';
+      const isSleep = ev.title === 'Sleep' && ev.event_type === 'other';
+      const blockColor = isSleep ? SLEEP_COLOR : ev.color;
+      const blockWidth = CELL_WIDTH * span - 2;
+
+      for (let s = startH; s < Math.min(startH + span, 24); s++) rendered.add(s);
+
       cells.push(
         <Flex
-          key={h}
+          key={`ev-${ev.id}-${h}`}
           align="center"
           gap="1"
           style={{
-            width: CELL_WIDTH * span - 2,
-            minWidth: CELL_WIDTH * span - 2,
+            width: blockWidth,
+            minWidth: blockWidth,
             height: 36,
             borderRadius: 'var(--radius-2)',
-            background: (isSleep ? SLEEP_COLOR : ev.color) + '28',
-            borderLeft: `3px solid ${isSleep ? SLEEP_COLOR : ev.color}`,
+            background: blockColor + '28',
+            borderLeft: `3px solid ${blockColor}`,
             padding: '2px 6px',
             overflow: 'hidden',
             flexShrink: 0,
             cursor: 'pointer',
             marginRight: 2,
+            userSelect: 'none',
           }}
           onClick={() => onEdit(ev)}
         >
-          {isSleep ? <Moon size={11} style={{ color: SLEEP_COLOR, flexShrink: 0 }} /> : null}
+          {isSleep && <Moon size={11} style={{ color: blockColor, flexShrink: 0 }} />}
           <Text size="1" style={{
             flex: 1, overflow: 'hidden', textOverflow: 'ellipsis',
-            whiteSpace: 'nowrap', color: isSleep ? SLEEP_COLOR : ev.color, fontWeight: 500,
+            whiteSpace: 'nowrap', color: blockColor, fontWeight: 500,
           }}>
             {ev.title}
           </Text>
           <IconButton size="1" variant="ghost" color="red"
-            style={{ flexShrink: 0, opacity: 0.6 }}
-            onClick={e => { e.stopPropagation(); onDelete(ev.id); }}
+            style={{ flexShrink: 0, opacity: 0.7 }}
+            onClick={e2 => { e2.stopPropagation(); onDelete(ev.id); }}
             title="Delete"
           >
             <Trash size={9} />
           </IconButton>
         </Flex>
       );
-      h += span;
     } else if (slot && !slot.isStart) {
-      // middle of a span — skip, already rendered
-      h++;
+      // Middle/end of a span — skip (already rendered as part of the block)
+      rendered.add(h);
+      // Don't push anything, but we still need a placeholder of 0 width
+      // Actually we don't — the block's width already covers this column visually
     } else {
+      // Empty cell
+      rendered.add(h);
       const inDrag = dragMin !== null && dragMax !== null && h >= dragMin && h <= dragMax;
       cells.push(
         <Box
-          key={h}
+          key={`empty-${h}`}
           style={{
             width: CELL_WIDTH - 2,
             minWidth: CELL_WIDTH - 2,
             height: 36,
             borderRadius: 'var(--radius-1)',
-            background: inDrag ? 'var(--accent-a4)' : 'transparent',
-            border: inDrag ? '1px dashed var(--accent-8)' : '1px solid transparent',
+            background: inDrag ? 'var(--accent-a4)' : 'var(--gray-a1)',
+            border: inDrag ? '1px dashed var(--accent-8)' : '1px solid var(--gray-a3)',
             cursor: 'crosshair',
             flexShrink: 0,
             marginRight: 2,
             transition: 'background 0.08s',
+            userSelect: 'none',
           }}
-          onMouseDown={() => handleMouseDown(h)}
+          onMouseDown={e => handleMouseDown(h, e)}
           onMouseEnter={() => handleMouseEnter(h)}
           onMouseUp={() => handleMouseUp(h)}
-          onClick={() => { if (!isDragging) onCellClick(dateStr, h); }}
         />
       );
-      h++;
     }
   }
 
@@ -329,10 +359,10 @@ function GridRow({ dateStr, events, onCellClick, onDragSelect, onEdit, onDelete,
       align="center"
       style={{
         borderBottom: '1px solid var(--gray-a3)',
-        background: label.isWeekend ? 'var(--gray-a1)' : 'transparent',
+        background: label.isWeekend ? 'var(--gray-a2)' : 'transparent',
         minHeight: 44,
       }}
-      onMouseLeave={() => { if (dragStart.current !== null) { dragStart.current = null; setDragEnd(null); } }}
+      onMouseLeave={handleGlobalMouseUp}
     >
       {/* Date label */}
       <Box style={{
@@ -347,7 +377,7 @@ function GridRow({ dateStr, events, onCellClick, onDragSelect, onEdit, onDelete,
             </Text>
             <Text size="1" color="gray">{label.date}</Text>
           </Box>
-          <Tooltip content="Add sleep block">
+          <Tooltip content="Add sleep block (22:00–06:00)">
             <IconButton size="1" variant="ghost" color="blue" title="Sleep"
               onClick={() => onSleep(dateStr)}>
               <Moon size={13} />
@@ -357,7 +387,7 @@ function GridRow({ dateStr, events, onCellClick, onDragSelect, onEdit, onDelete,
       </Box>
 
       {/* Hour cells */}
-      <Flex align="center" style={{ overflowX: 'visible', flex: 1, padding: '4px 2px', gap: 0 }}>
+      <Flex align="center" style={{ flex: 1, padding: '4px 2px', gap: 0, userSelect: 'none' }}>
         {cells}
       </Flex>
     </Flex>
@@ -453,7 +483,7 @@ export function CalendarView(): React.ReactElement {
     if (alreadyHas) return;
     const sleepInput: CreateCalendarEventInput = {
       title: 'Sleep', description: 'Sleep block', event_type: 'other',
-      date, start_time: '22:00', end_time: '24:00', color: SLEEP_COLOR,
+      date, start_time: '22:00', end_time: '23:59', color: SLEEP_COLOR,
     };
     const nextDate = toDateStr(addDays(new Date(date + 'T00:00:00'), 1));
     const morningInput: CreateCalendarEventInput = {
