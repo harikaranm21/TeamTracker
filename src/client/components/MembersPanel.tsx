@@ -1,10 +1,10 @@
 /**
- * MembersPanel — manage team members (create, delete).
+ * MembersPanel — manage team members (create, edit, delete).
  * @module components/MembersPanel
  */
 import React, { useState } from 'react';
 import { Box, Flex, Text, Button, Dialog, TextField, IconButton } from '@radix-ui/themes';
-import { Plus, Trash } from '@phosphor-icons/react';
+import { Plus, Trash, PencilSimple } from '@phosphor-icons/react';
 import type { Member, CreateMemberInput } from '../../shared/types';
 import * as api from '../api';
 import { useConfirm } from '../hooks/useConfirm';
@@ -18,14 +18,24 @@ export interface MembersPanelProps {
 export function MembersPanel({ members, isEditor, onMembersChange }: MembersPanelProps): React.ReactElement {
   const { confirm, ConfirmDialog } = useConfirm();
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [editingMember, setEditingMember] = useState<Member | undefined>();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
   const openCreate = (): void => {
+    setEditingMember(undefined);
     setName('');
     setEmail('');
+    setError('');
+    setDialogOpen(true);
+  };
+
+  const openEdit = (member: Member): void => {
+    setEditingMember(member);
+    setName(member.name);
+    setEmail(member.email);
     setError('');
     setDialogOpen(true);
   };
@@ -37,8 +47,12 @@ export function MembersPanel({ members, isEditor, onMembersChange }: MembersPane
     }
     setSaving(true);
     try {
-      const input: CreateMemberInput = { name: name.trim(), email: email.trim() };
-      await api.createMember(input);
+      if (editingMember) {
+        await api.updateMember(editingMember.id, { name: name.trim(), email: email.trim() });
+      } else {
+        const input: CreateMemberInput = { name: name.trim(), email: email.trim() };
+        await api.createMember(input);
+      }
       onMembersChange();
       setDialogOpen(false);
     } catch (err) {
@@ -89,13 +103,9 @@ export function MembersPanel({ members, isEditor, onMembersChange }: MembersPane
               <Flex align="center" gap="3">
                 <Box
                   style={{
-                    width: 36,
-                    height: 36,
-                    borderRadius: '50%',
+                    width: 36, height: 36, borderRadius: '50%',
                     background: member.avatar_color,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
                     flexShrink: 0,
                   }}
                 >
@@ -108,17 +118,30 @@ export function MembersPanel({ members, isEditor, onMembersChange }: MembersPane
                   <Text size="1" color="gray" style={{ display: 'block' }}>{member.email}</Text>
                 </Box>
               </Flex>
-              <IconButton
-                size="1"
-                variant="ghost"
-                color="red"
-                title="Remove member"
-                aria-label="Remove member"
-                style={{ visibility: isEditor ? 'visible' : 'hidden' }}
-                onClick={() => handleDelete(member.id)}
-              >
-                <Trash size={14} />
-              </IconButton>
+              {isEditor && (
+                <Flex gap="1">
+                  <IconButton
+                    size="1"
+                    variant="ghost"
+                    color="gray"
+                    title="Edit member"
+                    aria-label="Edit member"
+                    onClick={() => openEdit(member)}
+                  >
+                    <PencilSimple size={14} />
+                  </IconButton>
+                  <IconButton
+                    size="1"
+                    variant="ghost"
+                    color="red"
+                    title="Remove member"
+                    aria-label="Remove member"
+                    onClick={() => handleDelete(member.id)}
+                  >
+                    <Trash size={14} />
+                  </IconButton>
+                </Flex>
+              )}
             </Flex>
           </Box>
         ))}
@@ -126,37 +149,30 @@ export function MembersPanel({ members, isEditor, onMembersChange }: MembersPane
 
       <Dialog.Root open={dialogOpen} onOpenChange={(o) => !o && setDialogOpen(false)}>
         <Dialog.Content style={{ maxWidth: 400 }}>
-          <Dialog.Title>Add Team Member</Dialog.Title>
+          <Dialog.Title>{editingMember ? 'Edit Member' : 'Add Team Member'}</Dialog.Title>
           <Flex direction="column" gap="3" mt="3">
             <Box>
               <Text as="label" size="2" weight="medium" htmlFor="member-name">Name *</Text>
               <TextField.Root
-                id="member-name"
-                mt="1"
-                placeholder="Jane Smith"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
+                id="member-name" mt="1" placeholder="Jane Smith"
+                value={name} onChange={(e) => setName(e.target.value)}
               />
             </Box>
             <Box>
               <Text as="label" size="2" weight="medium" htmlFor="member-email">Email *</Text>
               <TextField.Root
-                id="member-email"
-                mt="1"
-                type="email"
-                placeholder="jane@example.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                id="member-email" mt="1" type="email" placeholder="jane@example.com"
+                value={email} onChange={(e) => setEmail(e.target.value)}
               />
             </Box>
             {error && <Text size="2" color="red">{error}</Text>}
           </Flex>
           <Flex gap="3" mt="4" justify="end">
             <Dialog.Close>
-              <Button variant="soft" color="gray" title="Cancel">Cancel</Button>
+              <Button variant="soft" color="gray">Cancel</Button>
             </Dialog.Close>
-            <Button title="Add member" onClick={handleSave} loading={saving}>
-              Add Member
+            <Button onClick={handleSave} loading={saving}>
+              {editingMember ? 'Save Changes' : 'Add Member'}
             </Button>
           </Flex>
         </Dialog.Content>

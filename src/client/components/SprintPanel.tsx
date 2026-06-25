@@ -1,13 +1,14 @@
 /**
- * SprintPanel — manage sprints (create, edit, delete).
+ * SprintPanel — renamed to "Month" in UI. Manages monthly work periods.
+ * Status is auto-derived from dates: active if current month, completed if past.
  * @module components/SprintPanel
  */
 import React, { useState } from 'react';
 import {
   Box, Flex, Text, Button, Badge, Dialog,
-  TextField, Select, IconButton
+  TextField, IconButton
 } from '@radix-ui/themes';
-import { Plus, Trash, PencilSimple } from '@phosphor-icons/react';
+import { Plus, Trash, PencilSimple, CheckCircle } from '@phosphor-icons/react';
 import type { Sprint, CreateSprintInput } from '../../shared/types';
 import * as api from '../api';
 import { useConfirm } from '../hooks/useConfirm';
@@ -18,10 +19,21 @@ export interface SprintPanelProps {
   onSprintsChange: () => void;
 }
 
-const STATUS_COLORS: Record<string, 'gray' | 'blue' | 'green'> = {
-  planning: 'gray',
+/** Derive status from dates — no manual status needed. */
+function deriveStatus(start: string, end: string): 'active' | 'completed' {
+  const today = new Date().toISOString().slice(0, 10);
+  if (end < today) return 'completed';
+  return 'active';
+}
+
+const STATUS_COLORS: Record<string, 'blue' | 'green'> = {
   active: 'blue',
   completed: 'green',
+};
+
+const STATUS_LABELS: Record<string, string> = {
+  active: 'Active',
+  completed: 'Completed',
 };
 
 export function SprintPanel({ sprints, isEditor, onSprintsChange }: SprintPanelProps): React.ReactElement {
@@ -31,16 +43,19 @@ export function SprintPanel({ sprints, isEditor, onSprintsChange }: SprintPanelP
   const [name, setName] = useState('');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
-  const [status, setStatus] = useState<Sprint['status']>('planning');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
   const openCreate = (): void => {
     setEditSprint(undefined);
     setName('');
-    setStartDate('');
-    setEndDate('');
-    setStatus('planning');
+    // Default to current month
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const lastDay = new Date(y, now.getMonth() + 1, 0).getDate();
+    setStartDate(`${y}-${m}-01`);
+    setEndDate(`${y}-${m}-${lastDay}`);
     setError('');
     setDialogOpen(true);
   };
@@ -50,7 +65,6 @@ export function SprintPanel({ sprints, isEditor, onSprintsChange }: SprintPanelP
     setName(sprint.name);
     setStartDate(sprint.start_date);
     setEndDate(sprint.end_date);
-    setStatus(sprint.status);
     setError('');
     setDialogOpen(true);
   };
@@ -60,9 +74,19 @@ export function SprintPanel({ sprints, isEditor, onSprintsChange }: SprintPanelP
       setError('All fields are required');
       return;
     }
+    if (endDate < startDate) {
+      setError('End date must be after start date');
+      return;
+    }
     setSaving(true);
     try {
-      const input: CreateSprintInput = { name: name.trim(), start_date: startDate, end_date: endDate, status };
+      const status = deriveStatus(startDate, endDate);
+      const input: CreateSprintInput = {
+        name: name.trim(),
+        start_date: startDate,
+        end_date: endDate,
+        status,
+      };
       if (editSprint) {
         await api.updateSprint(editSprint.id, input);
       } else {
@@ -77,10 +101,15 @@ export function SprintPanel({ sprints, isEditor, onSprintsChange }: SprintPanelP
     }
   };
 
+  const handleMarkComplete = async (sprint: Sprint): Promise<void> => {
+    await api.updateSprint(sprint.id, { status: 'completed' });
+    onSprintsChange();
+  };
+
   const handleDelete = async (id: number): Promise<void> => {
     const ok = await confirm({
-      title: 'Delete sprint',
-      description: 'Tasks assigned to this sprint will become unscheduled.',
+      title: 'Delete month',
+      description: 'Tasks assigned to this month will become unscheduled.',
       confirmLabel: 'Delete',
     });
     if (!ok) return;
@@ -88,53 +117,82 @@ export function SprintPanel({ sprints, isEditor, onSprintsChange }: SprintPanelP
     onSprintsChange();
   };
 
+  // Sort: active first, then completed by end date desc
+  const sorted = [...sprints].sort((a, b) => {
+    const sa = deriveStatus(a.start_date, a.end_date);
+    const sb = deriveStatus(b.start_date, b.end_date);
+    if (sa === 'active' && sb !== 'active') return -1;
+    if (sb === 'active' && sa !== 'active') return 1;
+    return b.end_date.localeCompare(a.end_date);
+  });
+
+  const formatDateRange = (start: string, end: string): string => {
+    const s = new Date(start + 'T00:00:00');
+    const e = new Date(end + 'T00:00:00');
+    return `${s.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })} → ${e.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`;
+  };
+
   return (
     <Box>
       {ConfirmDialog}
       <Flex justify="between" align="center" mb="3">
-        <Text size="4" weight="bold">Sprints</Text>
+        <Text size="4" weight="bold">Months</Text>
         {isEditor && (
-          <Button size="2" title="Create sprint" onClick={openCreate}>
-            <Plus size={15} /> New Sprint
+          <Button size="2" title="Create month" onClick={openCreate}>
+            <Plus size={15} /> New Month
           </Button>
         )}
       </Flex>
 
       <Flex direction="column" gap="2">
-        {sprints.length === 0 && (
-          <Text size="2" color="gray">No sprints yet. Create one to start planning.</Text>
+        {sorted.length === 0 && (
+          <Text size="2" color="gray">No months yet. Create one to start planning.</Text>
         )}
-        {sprints.map((sprint) => (
-          <Box
-            key={sprint.id}
-            p="3"
-            style={{
-              background: 'var(--color-panel-solid)',
-              border: '1px solid var(--gray-a4)',
-              borderRadius: 'var(--radius-3)',
-            }}
-          >
-            <Flex justify="between" align="start">
-              <Flex direction="column" gap="1">
-                <Flex align="center" gap="2">
-                  <Text size="3" weight="medium">{sprint.name}</Text>
-                  <Badge size="1" color={STATUS_COLORS[sprint.status] ?? 'gray'} variant="soft">
-                    {sprint.status}
-                  </Badge>
+        {sorted.map((sprint) => {
+          const status = deriveStatus(sprint.start_date, sprint.end_date);
+          return (
+            <Box
+              key={sprint.id}
+              p="3"
+              style={{
+                background: 'var(--color-panel-solid)',
+                border: status === 'active'
+                  ? '1px solid var(--blue-a6)'
+                  : '1px solid var(--gray-a4)',
+                borderRadius: 'var(--radius-3)',
+              }}
+            >
+              <Flex justify="between" align="center">
+                <Flex direction="column" gap="1">
+                  <Flex align="center" gap="2">
+                    <Text size="3" weight="medium">{sprint.name}</Text>
+                    <Badge size="1" color={STATUS_COLORS[status]} variant="soft">
+                      {STATUS_LABELS[status]}
+                    </Badge>
+                  </Flex>
+                  <Text size="1" color="gray">
+                    {formatDateRange(sprint.start_date, sprint.end_date)}
+                  </Text>
                 </Flex>
-                <Text size="1" color="gray">
-                  {sprint.start_date} → {sprint.end_date}
-                </Text>
-              </Flex>
-              <Flex gap="1">
                 {isEditor && (
-                  <>
+                  <Flex gap="1" align="center">
+                    {status === 'active' && (
+                      <Button
+                        size="1"
+                        variant="soft"
+                        color="green"
+                        title="Mark as completed"
+                        onClick={() => handleMarkComplete(sprint)}
+                      >
+                        <CheckCircle size={13} /> Complete
+                      </Button>
+                    )}
                     <IconButton
                       size="1"
                       variant="ghost"
                       color="gray"
-                      title="Edit sprint"
-                      aria-label="Edit sprint"
+                      title="Edit month"
+                      aria-label="Edit month"
                       onClick={() => openEdit(sprint)}
                     >
                       <PencilSimple size={14} />
@@ -143,30 +201,30 @@ export function SprintPanel({ sprints, isEditor, onSprintsChange }: SprintPanelP
                       size="1"
                       variant="ghost"
                       color="red"
-                      title="Delete sprint"
-                      aria-label="Delete sprint"
+                      title="Delete month"
+                      aria-label="Delete month"
                       onClick={() => handleDelete(sprint.id)}
                     >
                       <Trash size={14} />
                     </IconButton>
-                  </>
+                  </Flex>
                 )}
               </Flex>
-            </Flex>
-          </Box>
-        ))}
+            </Box>
+          );
+        })}
       </Flex>
 
       <Dialog.Root open={dialogOpen} onOpenChange={(o) => !o && setDialogOpen(false)}>
         <Dialog.Content style={{ maxWidth: 420 }}>
-          <Dialog.Title>{editSprint ? 'Edit Sprint' : 'New Sprint'}</Dialog.Title>
+          <Dialog.Title>{editSprint ? 'Edit Month' : 'New Month'}</Dialog.Title>
           <Flex direction="column" gap="3" mt="3">
             <Box>
               <Text as="label" size="2" weight="medium" htmlFor="sprint-name">Name *</Text>
               <TextField.Root
                 id="sprint-name"
                 mt="1"
-                placeholder="Sprint 1"
+                placeholder="June 2026"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
               />
@@ -193,25 +251,17 @@ export function SprintPanel({ sprints, isEditor, onSprintsChange }: SprintPanelP
                 />
               </Box>
             </Flex>
-            <Box>
-              <Text as="label" size="2" weight="medium">Status</Text>
-              <Select.Root value={status} onValueChange={(v) => setStatus(v as Sprint['status'])}>
-                <Select.Trigger mt="1" style={{ width: '100%' }} />
-                <Select.Content>
-                  <Select.Item value="planning">Planning</Select.Item>
-                  <Select.Item value="active">Active</Select.Item>
-                  <Select.Item value="completed">Completed</Select.Item>
-                </Select.Content>
-              </Select.Root>
-            </Box>
+            <Text size="1" color="gray">
+              Status is set automatically: Active if end date is in the future, Completed if past.
+            </Text>
             {error && <Text size="2" color="red">{error}</Text>}
           </Flex>
           <Flex gap="3" mt="4" justify="end">
             <Dialog.Close>
-              <Button variant="soft" color="gray" title="Cancel">Cancel</Button>
+              <Button variant="soft" color="gray">Cancel</Button>
             </Dialog.Close>
-            <Button title="Save sprint" onClick={handleSave} loading={saving}>
-              {editSprint ? 'Save' : 'Create Sprint'}
+            <Button onClick={handleSave} loading={saving}>
+              {editSprint ? 'Save' : 'Create Month'}
             </Button>
           </Flex>
         </Dialog.Content>

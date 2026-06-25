@@ -95,10 +95,10 @@ export function Dashboard(): React.ReactElement {
         {/* Velocity chart */}
         <Box style={{ flex: '2 1 400px' }}>
           <Text size="3" weight="medium" mb="2" style={{ display: 'block' }}>
-            Sprint Velocity
+            Monthly Velocity
           </Text>
           {velocity.length === 0 ? (
-            <Text size="2" color="gray">No sprint data yet. Create sprints and assign tasks.</Text>
+            <Text size="2" color="gray">No data yet. Create months and assign tasks.</Text>
           ) : (
             <ResponsiveContainer width="100%" height={240}>
               <BarChart data={velocity} margin={{ top: 4, right: 16, left: 0, bottom: 0 }}>

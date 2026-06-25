@@ -148,11 +148,11 @@ export function TaskDialog({
             </Box>
 
             <Box style={{ flex: 1 }}>
-              <Text as="label" size="2" weight="medium">Sprint</Text>
+              <Text as="label" size="2" weight="medium">Month</Text>
               <Select.Root value={sprintId} onValueChange={setSprintId}>
                 <Select.Trigger mt="1" style={{ width: '100%' }} />
                 <Select.Content>
-                  <Select.Item value="none">No Sprint</Select.Item>
+                  <Select.Item value="none">No Month</Select.Item>
                   {sprints.map((s) => (
                     <Select.Item key={s.id} value={String(s.id)}>{s.name}</Select.Item>
                   ))}

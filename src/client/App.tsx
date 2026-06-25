@@ -170,7 +170,7 @@ export default function App(): React.ReactElement {
   const NAV: { id: NavTab; label: string; icon: React.ReactNode; adminOnly?: boolean; authOnly?: boolean }[] = [
     { id: 'board', label: 'Board', icon: <Kanban size={16} /> },
     { id: 'dashboard', label: 'Dashboard', icon: <ChartBar size={16} /> },
-    { id: 'sprints', label: 'Sprints', icon: <Lightning size={16} /> },
+    { id: 'sprints', label: 'Months', icon: <Lightning size={16} /> },
     { id: 'members', label: 'Team', icon: <Users size={16} /> },
     { id: 'calendar', label: 'Calendar', icon: <CalendarBlank size={16} />, authOnly: true },
     { id: 'admin', label: 'Users', icon: <ShieldCheck size={16} />, adminOnly: true },
