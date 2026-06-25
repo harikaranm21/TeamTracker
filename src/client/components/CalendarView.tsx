@@ -39,15 +39,15 @@ const SLEEP_COLOR = '#3B82F6';
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 function pad2(n: number): string { return String(n).padStart(2,'0'); }
-function toTimeStr(h: number): string { return `${to12h(h)}:00`; }
-function todayStr(): string { return new Date().toISOString().slice(0,10); }
-
-/** Convert 24h integer to 12h AM/PM label, e.g. 0→12am, 13→1pm */
+/** For storage — always 24h format: 22 → "22:00" */
+function toTimeStr(h: number): string { return `${pad2(h)}:00`; }
+/** For display — 12h AM/PM: 0→"12am", 13→"1pm" */
 function to12h(h: number): string {
   if (h === 0)  return '12am';
   if (h === 12) return '12pm';
   return h < 12 ? `${h}am` : `${h-12}pm`;
 }
+function todayStr(): string { return new Date().toISOString().slice(0,10); }
 
 function daysInMonth(year: number, month: number): number {
   return new Date(year, month, 0).getDate(); // month is 1-indexed
@@ -364,7 +364,7 @@ function GridRow({ dateStr, events, onDragSelect, onEdit, onDelete }: RowProps):
         </Text>
       </Flex>
       {/* Cells */}
-      <Flex align="center" style={{ flex:1, padding:'4px 2px', gap:0, userSelect:'none', minWidth: CELL_W * 24 }}>
+      <Flex align="center" style={{ flex:1, padding:'4px 4px 4px 2px', gap:0, userSelect:'none', minWidth: CELL_W * 24 + 8 }}>
         {cells}
       </Flex>
     </Flex>
