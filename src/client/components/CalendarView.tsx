@@ -362,7 +362,7 @@ function GridRow({ dateStr, events, onDragSelect, onEdit, onDelete }: RowProps):
         </Text>
       </Flex>
       {/* Cells */}
-      <Flex align="center" style={{ flex:1, padding:'4px 2px', gap:0, overflow:'hidden', userSelect:'none' }}>
+      <Flex align="center" style={{ flex:1, padding:'4px 2px', gap:0, userSelect:'none', minWidth: CELL_W * 24 }}>
         {cells}
       </Flex>
     </Flex>
@@ -464,7 +464,7 @@ export function CalendarView(): React.ReactElement {
     <Flex style={{ position:'sticky', top:0, zIndex:10,
       background:'var(--color-panel-solid)', borderBottom:'2px solid var(--gray-a4)' }}>
       <Box style={{ width:LABEL_W, minWidth:LABEL_W, flexShrink:0, borderRight:'1px solid var(--gray-a4)' }} />
-      <Flex style={{ padding:'3px 2px' }}>
+      <Flex style={{ padding:'3px 2px', minWidth: CELL_W * 24 }}>
         {HOURS.map(h=>(
           <Box key={h} style={{ width:CELL_W, minWidth:CELL_W, textAlign:'center', flexShrink:0, marginRight:2 }}>
             <Text size="1" color="gray">{to12h(h)}</Text>
