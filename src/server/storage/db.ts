@@ -109,7 +109,7 @@ function initSchema(db: Database.Database): void {
       color TEXT NOT NULL DEFAULT '#6E56CF',
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-    );
-    CREATE INDEX IF NOT EXISTS idx_calendar_user_date ON calendar_events(user_id, date);
+    )
   `);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_calendar_user_date ON calendar_events(user_id, date)`);
 }

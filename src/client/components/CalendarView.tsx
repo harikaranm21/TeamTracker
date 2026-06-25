@@ -1,26 +1,32 @@
 /**
- * CalendarView — spreadsheet-style 14-day × 24-hour personal calendar.
- * Rows = dates, Columns = hours (00–23).
- * Click-drag to select a span → dialog opens pre-filled.
- * Sleep button per row fills night hours automatically.
+ * CalendarView — monthly spreadsheet calendar.
+ * Layout: rows = date groups (first ~15 days, then rest), columns = hours (00–23).
+ * Sleep applies to ALL days in the month at once.
+ * Click or drag cells to add events spanning multiple hours.
  * @module components/CalendarView
  */
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Box, Flex, Text, Button, Dialog,
-  TextField, TextArea, Select, IconButton, Tooltip
+  TextField, TextArea, Select, IconButton
 } from '@radix-ui/themes';
-import { CaretLeft, CaretRight, Moon, Plus, Trash, PencilSimple } from '@phosphor-icons/react';
+import { CaretLeft, CaretRight, Moon, Plus, Trash } from '@phosphor-icons/react';
 import type { CalendarEvent, CreateCalendarEventInput, CalendarEventType } from '../../shared/types';
 import * as api from '../api';
 import { useConfirm } from '../hooks/useConfirm';
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
-const HOURS = Array.from({ length: 24 }, (_, i) => i); // 0..23
-const DAYS_TO_SHOW = 14;
-const CELL_WIDTH = 52;  // px per hour cell
-const ROW_LABEL_WIDTH = 90; // px for date label column
+const HOURS = Array.from({ length: 24 }, (_, i) => i);
+const CELL_W = 48;        // px per hour cell
+const LABEL_W = 80;       // px for date label column
+const ROW_H = 40;         // px row height
+
+const MONTHS = [
+  'January','February','March','April','May','June',
+  'July','August','September','October','November','December'
+];
+const WEEK_DAYS = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 
 const EVENT_COLORS: Record<CalendarEventType, string> = {
   meeting:  '#E5484D',
@@ -28,51 +34,36 @@ const EVENT_COLORS: Record<CalendarEventType, string> = {
   reminder: '#F76B15',
   other:    '#46A758',
 };
-
 const SLEEP_COLOR = '#3B82F6';
-
-const EVENT_TYPE_LABELS: Record<CalendarEventType, string> = {
-  meeting: 'Meeting', task: 'Task', reminder: 'Reminder', other: 'Other',
-};
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-function addDays(base: Date, n: number): Date {
-  const d = new Date(base);
-  d.setDate(d.getDate() + n);
-  return d;
-}
-
-function toDateStr(d: Date): string {
-  return d.toISOString().slice(0, 10);
-}
-
-function todayStr(): string { return toDateStr(new Date()); }
-
-function pad2(n: number): string { return String(n).padStart(2, '0'); }
+function pad2(n: number): string { return String(n).padStart(2,'0'); }
 function toTimeStr(h: number): string { return `${pad2(h)}:00`; }
+function todayStr(): string { return new Date().toISOString().slice(0,10); }
 
-function formatRowLabel(dateStr: string): { day: string; date: string; isToday: boolean; isWeekend: boolean } {
-  const d = new Date(dateStr + 'T00:00:00');
-  const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-  return {
-    day: days[d.getDay()],
-    date: `${d.getDate()} ${d.toLocaleString('default', { month: 'short' })}`,
-    isToday: dateStr === todayStr(),
-    isWeekend: d.getDay() === 0 || d.getDay() === 6,
-  };
+function daysInMonth(year: number, month: number): number {
+  return new Date(year, month, 0).getDate(); // month is 1-indexed
 }
 
-/** Returns the start hour (int) and span (int) from start_time / end_time strings. */
+function toDateStr(year: number, month: number, day: number): string {
+  return `${year}-${pad2(month)}-${pad2(day)}`;
+}
+
+function getWeekDay(dateStr: string): string {
+  const d = new Date(dateStr + 'T00:00:00');
+  return WEEK_DAYS[d.getDay()];
+}
+
+/** Parse start hour and duration from event times. */
 function getSpan(ev: CalendarEvent): { startH: number; span: number } {
   if (!ev.start_time) return { startH: 0, span: 1 };
-  const startH = parseInt(ev.start_time.split(':')[0], 10);
+  const startH = parseInt(ev.start_time, 10);
   if (!ev.end_time) return { startH, span: 1 };
-  // Handle 23:59 as effectively hour 24
-  const endParts = ev.end_time.split(':');
-  const endH = endParts[1] === '59' ? parseInt(endParts[0], 10) + 1 : parseInt(endParts[0], 10);
-  const span = Math.max(1, endH - startH);
-  return { startH, span };
+  // treat :59 as ceiling
+  const ep = ev.end_time.split(':');
+  const endH = ep[1] === '59' ? parseInt(ep[0], 10) + 1 : parseInt(ep[0], 10);
+  return { startH, span: Math.max(1, Math.min(endH, 24) - startH) };
 }
 
 // ── Event Dialog ──────────────────────────────────────────────────────────────
@@ -88,47 +79,38 @@ interface EventDialogProps {
 }
 
 function EventDialog({ open, event, defaultDate, defaultStart, defaultEnd, onSave, onClose }: EventDialogProps): React.ReactElement {
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [eventType, setEventType] = useState<CalendarEventType>('task');
-  const [date, setDate] = useState('');
-  const [startH, setStartH] = useState(9);
-  const [endH, setEndH] = useState(10);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
+  const [title, setTitle]       = useState('');
+  const [desc, setDesc]         = useState('');
+  const [type, setType]         = useState<CalendarEventType>('task');
+  const [date, setDate]         = useState('');
+  const [startH, setStartH]     = useState(9);
+  const [endH, setEndH]         = useState(10);
+  const [saving, setSaving]     = useState(false);
+  const [error, setError]       = useState('');
 
   useEffect(() => {
-    if (open) {
-      setTitle(event?.title ?? '');
-      setDescription(event?.description ?? '');
-      setEventType(event?.event_type ?? 'task');
-      setDate(event?.date ?? defaultDate ?? todayStr());
-      const sh = event?.start_time ? parseInt(event.start_time, 10) : (defaultStart ?? 9);
-      const eh = event?.end_time   ? parseInt(event.end_time,   10) : (defaultEnd   ?? sh + 1);
-      setStartH(sh);
-      setEndH(Math.max(sh + 1, eh));
-      setError('');
-    }
+    if (!open) return;
+    setTitle(event?.title ?? '');
+    setDesc(event?.description ?? '');
+    setType(event?.event_type ?? 'task');
+    setDate(event?.date ?? defaultDate ?? todayStr());
+    const sh = event?.start_time ? parseInt(event.start_time, 10) : (defaultStart ?? 9);
+    const eh = event?.end_time   ? (() => { const p = event.end_time!.split(':'); return p[1]==='59'?parseInt(p[0],10)+1:parseInt(p[0],10); })() : (defaultEnd ?? sh + 1);
+    setStartH(sh);
+    setEndH(Math.max(sh + 1, eh));
+    setError('');
   }, [open, event, defaultDate, defaultStart, defaultEnd]);
 
-  const handleSave = async (): Promise<void> => {
+  const save = async (): Promise<void> => {
     if (!title.trim()) { setError('Title is required'); return; }
     setSaving(true);
     try {
-      await onSave({
-        title: title.trim(), description,
-        event_type: eventType, date,
-        start_time: toTimeStr(startH),
-        end_time: toTimeStr(endH),
-        color: EVENT_COLORS[eventType],
-      });
+      await onSave({ title: title.trim(), description: desc, event_type: type, date,
+        start_time: toTimeStr(startH), end_time: toTimeStr(endH), color: EVENT_COLORS[type] });
       onClose();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Save failed');
-    } finally { setSaving(false); }
+    } catch (e) { setError(e instanceof Error ? e.message : 'Save failed'); }
+    finally { setSaving(false); }
   };
-
-  const hourOpts = HOURS.map(h => ({ value: h, label: toTimeStr(h) }));
 
   return (
     <Dialog.Root open={open} onOpenChange={o => !o && onClose()}>
@@ -136,63 +118,125 @@ function EventDialog({ open, event, defaultDate, defaultStart, defaultEnd, onSav
         <Dialog.Title>{event ? 'Edit Event' : 'New Event'}</Dialog.Title>
         <Flex direction="column" gap="3" mt="3">
           <Box>
-            <Text as="label" size="2" weight="medium" htmlFor="ev-title">Title *</Text>
-            <TextField.Root id="ev-title" mt="1" placeholder="Event title"
-              value={title} onChange={e => setTitle(e.target.value)} />
+            <Text as="label" size="2" weight="medium" htmlFor="ev-t">Title *</Text>
+            <TextField.Root id="ev-t" mt="1" placeholder="Event title" value={title} onChange={e=>setTitle(e.target.value)} />
           </Box>
           <Box>
-            <Text as="label" size="2" weight="medium" htmlFor="ev-desc">Description</Text>
-            <TextArea id="ev-desc" mt="1" placeholder="Notes" value={description}
-              onChange={e => setDescription(e.target.value)} rows={2} />
+            <Text as="label" size="2" weight="medium" htmlFor="ev-d">Description</Text>
+            <TextArea id="ev-d" mt="1" placeholder="Notes" value={desc} onChange={e=>setDesc(e.target.value)} rows={2} />
           </Box>
           <Flex gap="3">
-            <Box style={{ flex: 1 }}>
+            <Box style={{ flex:1 }}>
               <Text as="label" size="2" weight="medium">Type</Text>
-              <Select.Root value={eventType} onValueChange={v => setEventType(v as CalendarEventType)}>
-                <Select.Trigger mt="1" style={{ width: '100%' }} />
+              <Select.Root value={type} onValueChange={v=>setType(v as CalendarEventType)}>
+                <Select.Trigger mt="1" style={{ width:'100%' }} />
                 <Select.Content>
-                  {(Object.keys(EVENT_TYPE_LABELS) as CalendarEventType[]).map(t => (
-                    <Select.Item key={t} value={t}>{EVENT_TYPE_LABELS[t]}</Select.Item>
-                  ))}
+                  <Select.Item value="task">Task</Select.Item>
+                  <Select.Item value="meeting">Meeting</Select.Item>
+                  <Select.Item value="reminder">Reminder</Select.Item>
+                  <Select.Item value="other">Other</Select.Item>
                 </Select.Content>
               </Select.Root>
             </Box>
-            <Box style={{ flex: 1 }}>
-              <Text as="label" size="2" weight="medium" htmlFor="ev-date">Date</Text>
-              <TextField.Root id="ev-date" mt="1" type="date" value={date}
-                onChange={e => setDate(e.target.value)} />
+            <Box style={{ flex:1 }}>
+              <Text as="label" size="2" weight="medium" htmlFor="ev-dt">Date</Text>
+              <TextField.Root id="ev-dt" mt="1" type="date" value={date} onChange={e=>setDate(e.target.value)} />
             </Box>
           </Flex>
           <Flex gap="3">
-            <Box style={{ flex: 1 }}>
-              <Text as="label" size="2" weight="medium">Start hour</Text>
-              <Select.Root value={String(startH)} onValueChange={v => { const h = Number(v); setStartH(h); if (endH <= h) setEndH(h + 1); }}>
-                <Select.Trigger mt="1" style={{ width: '100%' }} />
+            <Box style={{ flex:1 }}>
+              <Text as="label" size="2" weight="medium">Start</Text>
+              <Select.Root value={String(startH)} onValueChange={v=>{ const h=Number(v); setStartH(h); if(endH<=h) setEndH(h+1); }}>
+                <Select.Trigger mt="1" style={{ width:'100%' }} />
                 <Select.Content>
-                  {hourOpts.map(o => <Select.Item key={o.value} value={String(o.value)}>{o.label}</Select.Item>)}
+                  {HOURS.map(h=><Select.Item key={h} value={String(h)}>{toTimeStr(h)}</Select.Item>)}
                 </Select.Content>
               </Select.Root>
             </Box>
-            <Box style={{ flex: 1 }}>
-              <Text as="label" size="2" weight="medium">End hour</Text>
-              <Select.Root value={String(endH)} onValueChange={v => setEndH(Number(v))}>
-                <Select.Trigger mt="1" style={{ width: '100%' }} />
+            <Box style={{ flex:1 }}>
+              <Text as="label" size="2" weight="medium">End</Text>
+              <Select.Root value={String(endH)} onValueChange={v=>setEndH(Number(v))}>
+                <Select.Trigger mt="1" style={{ width:'100%' }} />
                 <Select.Content>
-                  {hourOpts.filter(o => o.value > startH).map(o => (
-                    <Select.Item key={o.value} value={String(o.value)}>{o.label}</Select.Item>
-                  ))}
+                  {HOURS.filter(h=>h>startH).map(h=><Select.Item key={h} value={String(h)}>{toTimeStr(h)}</Select.Item>)}
                 </Select.Content>
               </Select.Root>
             </Box>
           </Flex>
-          <Text size="1" color="gray">
-            Duration: {endH - startH} hour{endH - startH !== 1 ? 's' : ''} ({toTimeStr(startH)} – {toTimeStr(endH)})
-          </Text>
+          <Text size="1" color="gray">{endH-startH} hour{endH-startH!==1?'s':''} · {toTimeStr(startH)}–{toTimeStr(endH)}</Text>
           {error && <Text size="2" color="red">{error}</Text>}
         </Flex>
         <Flex gap="3" mt="4" justify="end">
           <Dialog.Close><Button variant="soft" color="gray" onClick={onClose}>Cancel</Button></Dialog.Close>
-          <Button onClick={handleSave} loading={saving}>{event ? 'Save Changes' : 'Add Event'}</Button>
+          <Button onClick={save} loading={saving}>{event ? 'Save' : 'Add Event'}</Button>
+        </Flex>
+      </Dialog.Content>
+    </Dialog.Root>
+  );
+}
+
+// ── Sleep Dialog ──────────────────────────────────────────────────────────────
+
+interface SleepDialogProps {
+  open: boolean;
+  onApply: (sleepStart: number, wakeEnd: number) => Promise<void>;
+  onClose: () => void;
+}
+
+function SleepDialog({ open, onApply, onClose }: SleepDialogProps): React.ReactElement {
+  const [sleepH, setSleepH] = useState(22); // 10 PM
+  const [wakeH, setWakeH]   = useState(8);  // 8 AM
+  const [applying, setApplying] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => { if (open) setError(''); }, [open]);
+
+  const handleApply = async (): Promise<void> => {
+    setApplying(true);
+    try { await onApply(sleepH, wakeH); onClose(); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Failed'); }
+    finally { setApplying(false); }
+  };
+
+  return (
+    <Dialog.Root open={open} onOpenChange={o => !o && onClose()}>
+      <Dialog.Content style={{ maxWidth: 380 }}>
+        <Dialog.Title>
+          <Flex align="center" gap="2"><Moon size={16} /><Text>Set Sleep Schedule for This Month</Text></Flex>
+        </Dialog.Title>
+        <Text size="2" color="gray" mb="3" style={{ display:'block' }}>
+          This will add sleep blocks to <strong>every day</strong> in the current month.
+          Existing sleep blocks won't be duplicated.
+        </Text>
+        <Flex gap="3" mt="3">
+          <Box style={{ flex:1 }}>
+            <Text as="label" size="2" weight="medium">Sleep time</Text>
+            <Select.Root value={String(sleepH)} onValueChange={v=>setSleepH(Number(v))}>
+              <Select.Trigger mt="1" style={{ width:'100%' }} />
+              <Select.Content>
+                {HOURS.map(h=><Select.Item key={h} value={String(h)}>{toTimeStr(h)}</Select.Item>)}
+              </Select.Content>
+            </Select.Root>
+          </Box>
+          <Box style={{ flex:1 }}>
+            <Text as="label" size="2" weight="medium">Wake time</Text>
+            <Select.Root value={String(wakeH)} onValueChange={v=>setWakeH(Number(v))}>
+              <Select.Trigger mt="1" style={{ width:'100%' }} />
+              <Select.Content>
+                {HOURS.map(h=><Select.Item key={h} value={String(h)}>{toTimeStr(h)}</Select.Item>)}
+              </Select.Content>
+            </Select.Root>
+          </Box>
+        </Flex>
+        <Text size="1" color="gray" mt="2" style={{ display:'block' }}>
+          Tonight: {toTimeStr(sleepH)}–midnight · Tomorrow morning: midnight–{toTimeStr(wakeH)}
+        </Text>
+        {error && <Text size="2" color="red" mt="2">{error}</Text>}
+        <Flex gap="3" mt="4" justify="end">
+          <Dialog.Close><Button variant="soft" color="gray" onClick={onClose}>Cancel</Button></Dialog.Close>
+          <Button color="blue" onClick={handleApply} loading={applying}>
+            Apply to all {MONTHS[new Date().getMonth()]} days
+          </Button>
         </Flex>
       </Dialog.Content>
     </Dialog.Root>
@@ -201,193 +245,116 @@ function EventDialog({ open, event, defaultDate, defaultStart, defaultEnd, onSav
 
 // ── Grid Row ──────────────────────────────────────────────────────────────────
 
-interface GridRowProps {
+interface RowProps {
   dateStr: string;
   events: CalendarEvent[];
-  onCellClick: (date: string, hour: number) => void;
-  onDragSelect: (date: string, startH: number, endH: number) => void;
-  onEdit: (event: CalendarEvent) => void;
+  onDragSelect: (date: string, sh: number, eh: number) => void;
+  onEdit: (ev: CalendarEvent) => void;
   onDelete: (id: number) => void;
-  onSleep: (date: string) => void;
 }
 
-function GridRow({ dateStr, events, onCellClick, onDragSelect, onEdit, onDelete, onSleep }: GridRowProps): React.ReactElement {
-  const label = formatRowLabel(dateStr);
-  // Use state (not ref) for drag so highlight re-renders
-  const [dragStartH, setDragStartH] = useState<number | null>(null);
-  const [dragEndH, setDragEndH] = useState<number | null>(null);
-  const mouseDown = useRef(false);
+function GridRow({ dateStr, events, onDragSelect, onEdit, onDelete }: RowProps): React.ReactElement {
+  const wd = getWeekDay(dateStr);
+  const dayNum = parseInt(dateStr.split('-')[2], 10);
+  const isToday = dateStr === todayStr();
+  const isWeekend = wd === 'Sun' || wd === 'Sat';
 
-  // Build occupied map: hour → { ev, isStart }
-  const occupied: Record<number, { ev: CalendarEvent; isStart: boolean }> = {};
+  // drag state — use useState so highlight re-renders
+  const [dragSH, setDragSH] = useState<number|null>(null);
+  const [dragEH, setDragEH] = useState<number|null>(null);
+  const pressing = useRef(false);
+
+  const dragMin = dragSH!==null && dragEH!==null ? Math.min(dragSH,dragEH) : null;
+  const dragMax = dragSH!==null && dragEH!==null ? Math.max(dragSH,dragEH) : null;
+
+  // occupied map
+  const occ: Record<number,{ev:CalendarEvent;isStart:boolean}> = {};
   events.forEach(ev => {
-    const { startH, span } = getSpan(ev);
-    for (let h = startH; h < Math.min(startH + span, 24); h++) {
-      occupied[h] = { ev, isStart: h === startH };
-    }
+    const {startH, span} = getSpan(ev);
+    for (let h=startH; h<Math.min(startH+span,24); h++) occ[h]={ev,isStart:h===startH};
   });
 
-  const dragMin = dragStartH !== null && dragEndH !== null ? Math.min(dragStartH, dragEndH) : null;
-  const dragMax = dragStartH !== null && dragEndH !== null ? Math.max(dragStartH, dragEndH) : null;
-
-  const handleMouseDown = (h: number, e: React.MouseEvent): void => {
-    if (occupied[h]) return;
-    e.preventDefault();
-    mouseDown.current = true;
-    setDragStartH(h);
-    setDragEndH(h);
+  const onMD = (h:number, e:React.MouseEvent) => {
+    if (occ[h]) return;
+    e.preventDefault(); pressing.current=true; setDragSH(h); setDragEH(h);
   };
-
-  const handleMouseEnter = (h: number): void => {
-    if (!mouseDown.current || dragStartH === null) return;
-    setDragEndH(h);
+  const onME = (h:number) => { if(!pressing.current) return; setDragEH(h); };
+  const onMU = (h:number) => {
+    if(!pressing.current || dragSH===null) return;
+    pressing.current=false;
+    const sh=Math.min(dragSH,h); const eh=Math.max(dragSH,h)+1;
+    setDragSH(null); setDragEH(null);
+    onDragSelect(dateStr, sh, eh);
   };
-
-  const handleMouseUp = (h: number): void => {
-    if (!mouseDown.current || dragStartH === null) return;
-    mouseDown.current = false;
-    const sh = Math.min(dragStartH, h);
-    const eh = Math.max(dragStartH, h) + 1;
-    setDragStartH(null);
-    setDragEndH(null);
+  const onML = () => {
+    if(!pressing.current || dragSH===null || dragEH===null) return;
+    pressing.current=false;
+    const sh=Math.min(dragSH,dragEH); const eh=Math.max(dragSH,dragEH)+1;
+    setDragSH(null); setDragEH(null);
     onDragSelect(dateStr, sh, eh);
   };
 
-  const handleGlobalMouseUp = (): void => {
-    if (!mouseDown.current) return;
-    mouseDown.current = false;
-    if (dragStartH !== null && dragEndH !== null) {
-      const sh = Math.min(dragStartH, dragEndH);
-      const eh = Math.max(dragStartH, dragEndH) + 1;
-      setDragStartH(null);
-      setDragEndH(null);
-      onDragSelect(dateStr, sh, eh);
-    }
-  };
-
-  // Build cells array — important: render one element per hour column
-  // Spanned events render as wide blocks, empty hours render as clickable cells
+  // Build cells
   const cells: React.ReactElement[] = [];
-  const rendered = new Set<number>(); // track which hours we've emitted a cell for
-
-  for (let h = 0; h < 24; h++) {
-    if (rendered.has(h)) continue;
-    const slot = occupied[h];
-
+  const done = new Set<number>();
+  for (let h=0; h<24; h++) {
+    if (done.has(h)) continue;
+    const slot = occ[h];
     if (slot?.isStart) {
-      // Render a spanning block
-      const { ev } = slot;
-      const { startH, span } = getSpan(ev);
-      const isSleep = ev.title === 'Sleep' && ev.event_type === 'other';
-      const blockColor = isSleep ? SLEEP_COLOR : ev.color;
-      const blockWidth = CELL_WIDTH * span - 2;
-
-      for (let s = startH; s < Math.min(startH + span, 24); s++) rendered.add(s);
-
+      const {ev} = slot;
+      const {startH, span} = getSpan(ev);
+      const isSleep = ev.title==='Sleep';
+      const col = isSleep ? SLEEP_COLOR : ev.color;
+      for (let s=startH; s<Math.min(startH+span,24); s++) done.add(s);
       cells.push(
-        <Flex
-          key={`ev-${ev.id}-${h}`}
-          align="center"
-          gap="1"
-          style={{
-            width: blockWidth,
-            minWidth: blockWidth,
-            height: 36,
-            borderRadius: 'var(--radius-2)',
-            background: blockColor + '28',
-            borderLeft: `3px solid ${blockColor}`,
-            padding: '2px 6px',
-            overflow: 'hidden',
-            flexShrink: 0,
-            cursor: 'pointer',
-            marginRight: 2,
-            userSelect: 'none',
-          }}
-          onClick={() => onEdit(ev)}
-        >
-          {isSleep && <Moon size={11} style={{ color: blockColor, flexShrink: 0 }} />}
-          <Text size="1" style={{
-            flex: 1, overflow: 'hidden', textOverflow: 'ellipsis',
-            whiteSpace: 'nowrap', color: blockColor, fontWeight: 500,
-          }}>
+        <Flex key={`ev${ev.id}`} align="center" gap="1"
+          style={{ width:CELL_W*span-2, minWidth:CELL_W*span-2, height:ROW_H-8,
+            background:col+'25', borderLeft:`3px solid ${col}`,
+            borderRadius:4, padding:'0 6px', overflow:'hidden',
+            flexShrink:0, marginRight:2, cursor:'pointer', userSelect:'none' }}
+          onClick={()=>onEdit(ev)}>
+          {isSleep && <Moon size={10} style={{color:col,flexShrink:0}} />}
+          <Text size="1" style={{flex:1,overflow:'hidden',textOverflow:'ellipsis',
+            whiteSpace:'nowrap',color:col,fontWeight:600}}>
             {ev.title}
           </Text>
-          <IconButton size="1" variant="ghost" color="red"
-            style={{ flexShrink: 0, opacity: 0.7 }}
-            onClick={e2 => { e2.stopPropagation(); onDelete(ev.id); }}
-            title="Delete"
-          >
-            <Trash size={9} />
+          <IconButton size="1" variant="ghost" color="red" style={{flexShrink:0,opacity:.7}}
+            onClick={e2=>{e2.stopPropagation();onDelete(ev.id);}} title="Delete">
+            <Trash size={9}/>
           </IconButton>
         </Flex>
       );
-    } else if (slot && !slot.isStart) {
-      // Middle/end of a span — skip (already rendered as part of the block)
-      rendered.add(h);
-      // Don't push anything, but we still need a placeholder of 0 width
-      // Actually we don't — the block's width already covers this column visually
     } else {
-      // Empty cell
-      rendered.add(h);
-      const inDrag = dragMin !== null && dragMax !== null && h >= dragMin && h <= dragMax;
+      done.add(h);
+      const inDrag = dragMin!==null && dragMax!==null && h>=dragMin && h<=dragMax;
       cells.push(
-        <Box
-          key={`empty-${h}`}
-          style={{
-            width: CELL_WIDTH - 2,
-            minWidth: CELL_WIDTH - 2,
-            height: 36,
-            borderRadius: 'var(--radius-1)',
-            background: inDrag ? 'var(--accent-a4)' : 'var(--gray-a1)',
-            border: inDrag ? '1px dashed var(--accent-8)' : '1px solid var(--gray-a3)',
-            cursor: 'crosshair',
-            flexShrink: 0,
-            marginRight: 2,
-            transition: 'background 0.08s',
-            userSelect: 'none',
-          }}
-          onMouseDown={e => handleMouseDown(h, e)}
-          onMouseEnter={() => handleMouseEnter(h)}
-          onMouseUp={() => handleMouseUp(h)}
-        />
+        <Box key={`c${h}`}
+          style={{ width:CELL_W-2, minWidth:CELL_W-2, height:ROW_H-8,
+            borderRadius:3, flexShrink:0, marginRight:2, cursor:'crosshair',
+            background: inDrag?'var(--accent-a5)':'var(--gray-a2)',
+            border: inDrag?'1px dashed var(--accent-8)':'1px solid var(--gray-a3)',
+            transition:'background 0.07s', userSelect:'none' }}
+          onMouseDown={e=>onMD(h,e)} onMouseEnter={()=>onME(h)} onMouseUp={()=>onMU(h)} />
       );
     }
   }
 
   return (
-    <Flex
-      align="center"
-      style={{
-        borderBottom: '1px solid var(--gray-a3)',
-        background: label.isWeekend ? 'var(--gray-a2)' : 'transparent',
-        minHeight: 44,
-      }}
-      onMouseLeave={handleGlobalMouseUp}
-    >
+    <Flex align="center"
+      style={{ borderBottom:'1px solid var(--gray-a3)', minHeight:ROW_H,
+        background: isWeekend?'var(--gray-a2)':isToday?'var(--accent-a1)':'transparent' }}
+      onMouseLeave={onML}>
       {/* Date label */}
-      <Box style={{
-        width: ROW_LABEL_WIDTH, minWidth: ROW_LABEL_WIDTH, flexShrink: 0,
-        padding: '4px 8px', borderRight: '1px solid var(--gray-a4)',
-      }}>
-        <Flex align="center" justify="between">
-          <Box>
-            <Text size="1" weight={label.isToday ? 'bold' : 'regular'}
-              style={{ color: label.isToday ? 'var(--accent-9)' : label.isWeekend ? 'var(--red-10)' : 'inherit', display: 'block' }}>
-              {label.day}
-            </Text>
-            <Text size="1" color="gray">{label.date}</Text>
-          </Box>
-          <Tooltip content="Add sleep block (22:00–06:00)">
-            <IconButton size="1" variant="ghost" color="blue" title="Sleep"
-              onClick={() => onSleep(dateStr)}>
-              <Moon size={13} />
-            </IconButton>
-          </Tooltip>
-        </Flex>
-      </Box>
-
-      {/* Hour cells */}
-      <Flex align="center" style={{ flex: 1, padding: '4px 2px', gap: 0, userSelect: 'none' }}>
+      <Flex align="center" justify="center" direction="column"
+        style={{ width:LABEL_W, minWidth:LABEL_W, flexShrink:0, padding:'4px 6px',
+          borderRight:'1px solid var(--gray-a4)', textAlign:'center' }}>
+        <Text size="1" weight={isToday?'bold':'regular'}
+          style={{ color: isToday?'var(--accent-9)':isWeekend?'var(--red-10)':'inherit' }}>
+          {wd} {dayNum}
+        </Text>
+      </Flex>
+      {/* Cells */}
+      <Flex align="center" style={{ flex:1, padding:'4px 2px', gap:0, overflow:'hidden', userSelect:'none' }}>
         {cells}
       </Flex>
     </Flex>
@@ -397,191 +364,195 @@ function GridRow({ dateStr, events, onCellClick, onDragSelect, onEdit, onDelete,
 // ── Main CalendarView ─────────────────────────────────────────────────────────
 
 export function CalendarView(): React.ReactElement {
-  // startDate = first day of the current 14-day window
-  const [startDate, setStartDate] = useState<Date>(() => {
-    const d = new Date();
-    d.setHours(0, 0, 0, 0);
-    return d;
-  });
-
-  const [events, setEvents] = useState<CalendarEvent[]>([]);
+  const now = new Date();
+  const [year, setYear]   = useState(now.getFullYear());
+  const [month, setMonth] = useState(now.getMonth()+1); // 1-indexed
+  const [events, setEvents]   = useState<CalendarEvent[]>([]);
   const [loading, setLoading] = useState(true);
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [editingEvent, setEditingEvent] = useState<CalendarEvent | undefined>();
-  const [dialogDate, setDialogDate] = useState('');
-  const [dialogStartH, setDialogStartH] = useState(9);
-  const [dialogEndH, setDialogEndH] = useState(10);
-  const { confirm, ConfirmDialog } = useConfirm();
+  const [dialogOpen, setDialogOpen]     = useState(false);
+  const [sleepDialogOpen, setSleepOpen] = useState(false);
+  const [editingEvent, setEditingEvent] = useState<CalendarEvent|undefined>();
+  const [dialogDate, setDialogDate]     = useState('');
+  const [dialogSH, setDialogSH]         = useState(9);
+  const [dialogEH, setDialogEH]         = useState(10);
+  const { confirm, ConfirmDialog }      = useConfirm();
 
-  // The 14 date strings in this window
-  const dates = Array.from({ length: DAYS_TO_SHOW }, (_, i) => toDateStr(addDays(startDate, i)));
+  // All days in this month
+  const totalDays  = daysInMonth(year, month);
+  const allDates   = Array.from({length:totalDays},(_,i)=>toDateStr(year,month,i+1));
+  // Split: first 15, then rest
+  const row1 = allDates.slice(0, 15);
+  const row2 = allDates.slice(15);
 
-  const loadEvents = useCallback(async (): Promise<void> => {
+  const loadMonth = useCallback(async () => {
     try {
-      // Load both months that might appear in a 14-day window
-      const months = [...new Set(dates.map(d => d.slice(0, 7)))];
-      const results = await Promise.all(
-        months.map(ym => {
-          const [y, m] = ym.split('-').map(Number);
-          return api.fetchCalendarMonth(y, m);
-        })
-      );
-      const all = results.flat();
-      // Deduplicate by id
-      const seen = new Set<number>();
-      setEvents(all.filter(e => { if (seen.has(e.id)) return false; seen.add(e.id); return true; }));
+      const data = await api.fetchCalendarMonth(year, month);
+      setEvents(data);
     } catch { setEvents([]); }
-  }, [startDate]);
+  }, [year, month]);
 
   useEffect(() => {
     setLoading(true);
-    loadEvents().finally(() => setLoading(false));
-  }, [loadEvents]);
+    loadMonth().finally(()=>setLoading(false));
+  }, [loadMonth]);
 
-  const prevWindow = () => setStartDate(d => addDays(d, -DAYS_TO_SHOW));
-  const nextWindow = () => setStartDate(d => addDays(d, DAYS_TO_SHOW));
-  const goToday = () => { const d = new Date(); d.setHours(0,0,0,0); setStartDate(d); };
+  const prevMonth = () => { if(month===1){setYear(y=>y-1);setMonth(12);}else setMonth(m=>m-1); };
+  const nextMonth = () => { if(month===12){setYear(y=>y+1);setMonth(1);}else setMonth(m=>m+1); };
+  const goToday   = () => { setYear(now.getFullYear()); setMonth(now.getMonth()+1); };
 
-  const openAdd = (date: string, startH = 9, endH = 10) => {
-    setEditingEvent(undefined);
-    setDialogDate(date);
-    setDialogStartH(startH);
-    setDialogEndH(endH);
+  const openAdd = (date:string, sh=9, eh=10) => {
+    setEditingEvent(undefined); setDialogDate(date);
+    setDialogSH(sh); setDialogEH(eh); setDialogOpen(true);
+  };
+  const openEdit = (ev:CalendarEvent) => {
+    setEditingEvent(ev); setDialogDate(ev.date);
+    const {startH,span}=getSpan(ev); setDialogSH(startH); setDialogEH(startH+span);
     setDialogOpen(true);
   };
 
-  const openEdit = (ev: CalendarEvent) => {
-    setEditingEvent(ev);
-    setDialogDate(ev.date);
-    const { startH, span } = getSpan(ev);
-    setDialogStartH(startH);
-    setDialogEndH(startH + span);
-    setDialogOpen(true);
-  };
-
-  const handleSave = async (input: CreateCalendarEventInput): Promise<void> => {
+  const handleSave = async (input:CreateCalendarEventInput) => {
     if (editingEvent) {
       const updated = await api.updateCalendarEvent(editingEvent.id, input);
-      setEvents(prev => prev.map(e => e.id === updated.id ? updated : e));
+      setEvents(prev=>prev.map(e=>e.id===updated.id?updated:e));
     } else {
       const created = await api.createCalendarEvent(input);
-      setEvents(prev => [...prev, created]);
+      setEvents(prev=>[...prev,created]);
     }
   };
 
-  const handleDelete = async (id: number): Promise<void> => {
-    const ok = await confirm({ title: 'Delete event', description: 'This event will be permanently deleted.', confirmLabel: 'Delete' });
-    if (!ok) return;
+  const handleDelete = async (id:number) => {
+    const ok = await confirm({title:'Delete event',description:'This event will be permanently deleted.',confirmLabel:'Delete'});
+    if(!ok) return;
     await api.deleteCalendarEvent(id);
-    setEvents(prev => prev.filter(e => e.id !== id));
+    setEvents(prev=>prev.filter(e=>e.id!==id));
   };
 
-  const handleSleep = async (date: string): Promise<void> => {
-    // Sleep block: 22:00 tonight → 06:00 next day — we add it as 22:00–24:00 on this date
-    // and 00:00–06:00 on the next date, since SQLite events are single-day
-    const alreadyHas = events.some(e => e.date === date && e.title === 'Sleep');
-    if (alreadyHas) return;
-    const sleepInput: CreateCalendarEventInput = {
-      title: 'Sleep', description: 'Sleep block', event_type: 'other',
-      date, start_time: '22:00', end_time: '23:59', color: SLEEP_COLOR,
-    };
-    const nextDate = toDateStr(addDays(new Date(date + 'T00:00:00'), 1));
-    const morningInput: CreateCalendarEventInput = {
-      title: 'Sleep', description: 'Sleep block', event_type: 'other',
-      date: nextDate, start_time: '00:00', end_time: '06:00', color: SLEEP_COLOR,
-    };
-    const [ev1, ev2] = await Promise.all([
-      api.createCalendarEvent(sleepInput),
-      api.createCalendarEvent(morningInput),
-    ]);
-    setEvents(prev => [...prev, ev1, ev2]);
+  // Apply sleep to ALL days in the current month
+  const handleApplySleep = async (sleepH:number, wakeH:number) => {
+    const toCreate: CreateCalendarEventInput[] = [];
+    allDates.forEach((date, idx) => {
+      // Night block: sleepH → midnight (23:59)
+      const alreadyNight = events.some(e=>e.date===date&&e.title==='Sleep'&&e.start_time===toTimeStr(sleepH));
+      if (!alreadyNight) {
+        toCreate.push({ title:'Sleep', description:'Sleep block', event_type:'other',
+          date, start_time:toTimeStr(sleepH), end_time:'23:59', color:SLEEP_COLOR });
+      }
+      // Morning block: midnight → wakeH (on same date since it's the next calendar day)
+      const nextDate = allDates[idx+1] ?? toDateStr(year, month===12?1:month+1, 1);
+      const alreadyMorn = events.some(e=>e.date===nextDate&&e.title==='Sleep'&&e.start_time==='00:00');
+      if (!alreadyMorn) {
+        toCreate.push({ title:'Sleep', description:'Sleep block', event_type:'other',
+          date:nextDate, start_time:'00:00', end_time:toTimeStr(wakeH), color:SLEEP_COLOR });
+      }
+    });
+    const created = await Promise.all(toCreate.map(i=>api.createCalendarEvent(i)));
+    setEvents(prev=>[...prev,...created]);
   };
 
-  const eventsForDate = (d: string) => events.filter(e => e.date === d);
+  const eventsForDate = (d:string) => events.filter(e=>e.date===d);
 
-  const windowLabel = `${new Date(dates[0] + 'T00:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} – ${new Date(dates[dates.length - 1] + 'T00:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`;
+  // Hour header — shared for both grids
+  const HourHeader = () => (
+    <Flex style={{ position:'sticky', top:0, zIndex:10,
+      background:'var(--color-panel-solid)', borderBottom:'2px solid var(--gray-a4)' }}>
+      <Box style={{ width:LABEL_W, minWidth:LABEL_W, flexShrink:0, borderRight:'1px solid var(--gray-a4)' }} />
+      <Flex style={{ padding:'3px 2px' }}>
+        {HOURS.map(h=>(
+          <Box key={h} style={{ width:CELL_W, minWidth:CELL_W, textAlign:'center', flexShrink:0, marginRight:2 }}>
+            <Text size="1" color="gray">{pad2(h)}</Text>
+          </Box>
+        ))}
+      </Flex>
+    </Flex>
+  );
 
   return (
-    <Flex direction="column" style={{ height: '100%', overflow: 'hidden' }}>
+    <Flex direction="column" style={{ height:'100%', overflow:'hidden' }}>
       {ConfirmDialog}
 
-      {/* Header */}
-      <Flex justify="between" align="center" mb="3" style={{ flexShrink: 0 }}>
+      {/* Top bar */}
+      <Flex justify="between" align="center" mb="3" style={{ flexShrink:0 }}>
         <Text size="5" weight="bold">My Calendar</Text>
         <Flex align="center" gap="2">
-          <IconButton variant="ghost" color="gray" title="Previous 2 weeks" onClick={prevWindow}><CaretLeft size={16} /></IconButton>
-          <Text size="2" weight="medium" style={{ minWidth: 220, textAlign: 'center' }}>{windowLabel}</Text>
-          <IconButton variant="ghost" color="gray" title="Next 2 weeks" onClick={nextWindow}><CaretRight size={16} /></IconButton>
+          <IconButton variant="ghost" color="gray" title="Previous month" onClick={prevMonth}><CaretLeft size={16}/></IconButton>
+          <Text size="3" weight="medium" style={{ minWidth:180, textAlign:'center' }}>
+            {MONTHS[month-1]} {year}
+          </Text>
+          <IconButton variant="ghost" color="gray" title="Next month" onClick={nextMonth}><CaretRight size={16}/></IconButton>
           <Button size="2" variant="soft" onClick={goToday}>Today</Button>
-          <Button size="2" onClick={() => openAdd(todayStr())}><Plus size={14} /> Add Event</Button>
+          <Button size="2" color="blue" variant="soft" onClick={()=>setSleepOpen(true)}>
+            <Moon size={14}/> Set Sleep
+          </Button>
+          <Button size="2" onClick={()=>openAdd(todayStr())}>
+            <Plus size={14}/> Add Event
+          </Button>
         </Flex>
       </Flex>
 
       {/* Legend */}
-      <Flex gap="3" mb="2" style={{ flexShrink: 0 }}>
-        {(Object.entries(EVENT_TYPE_LABELS) as [CalendarEventType, string][]).map(([type, label]) => (
-          <Flex key={type} align="center" gap="1">
-            <Box style={{ width: 10, height: 10, borderRadius: 2, background: EVENT_COLORS[type] }} />
-            <Text size="1" color="gray">{label}</Text>
+      <Flex gap="3" mb="2" align="center" style={{ flexShrink:0, flexWrap:'wrap' }}>
+        {([['task','Task'],['meeting','Meeting'],['reminder','Reminder'],['other','Other']] as [CalendarEventType,string][]).map(([t,l])=>(
+          <Flex key={t} align="center" gap="1">
+            <Box style={{ width:10, height:10, borderRadius:2, background:EVENT_COLORS[t] }}/>
+            <Text size="1" color="gray">{l}</Text>
           </Flex>
         ))}
         <Flex align="center" gap="1">
-          <Moon size={10} style={{ color: SLEEP_COLOR }} />
+          <Moon size={10} style={{ color:SLEEP_COLOR }}/>
           <Text size="1" color="gray">Sleep</Text>
         </Flex>
-        <Text size="1" color="gray" style={{ marginLeft: 'auto' }}>
-          Click a cell to add · Drag across hours to span · 🌙 = sleep shortcut
+        <Text size="1" color="gray" style={{ marginLeft:'auto' }}>
+          Click cell to add · Drag across hours to span multiple hours
         </Text>
       </Flex>
 
-      {/* Scrollable grid */}
-      <Box style={{ flex: 1, overflowY: 'auto', overflowX: 'auto', border: '1px solid var(--gray-a4)', borderRadius: 'var(--radius-3)' }}>
-        {/* Hour header */}
-        <Flex style={{
-          position: 'sticky', top: 0, zIndex: 10,
-          background: 'var(--color-panel-solid)',
-          borderBottom: '2px solid var(--gray-a4)',
-        }}>
-          <Box style={{ width: ROW_LABEL_WIDTH, minWidth: ROW_LABEL_WIDTH, flexShrink: 0, borderRight: '1px solid var(--gray-a4)' }} />
-          <Flex style={{ padding: '4px 2px' }}>
-            {HOURS.map(h => (
-              <Box key={h} style={{ width: CELL_WIDTH, minWidth: CELL_WIDTH, textAlign: 'center', flexShrink: 0, marginRight: 2 }}>
-                <Text size="1" color="gray">{pad2(h)}</Text>
-              </Box>
-            ))}
-          </Flex>
+      {/* Two grids */}
+      {loading ? (
+        <Flex align="center" justify="center" style={{ flex:1 }}>
+          <Text color="gray">Loading…</Text>
         </Flex>
+      ) : (
+        <Flex direction="column" gap="4" style={{ flex:1, overflowY:'auto' }}>
+          {/* Row group 1: days 1–15 */}
+          <Box>
+            <Text size="2" weight="medium" mb="1" style={{ display:'block', color:'var(--gray-11)' }}>
+              Days 1–{row1.length}
+            </Text>
+            <Box style={{ overflowX:'auto', border:'1px solid var(--gray-a4)', borderRadius:'var(--radius-3)' }}>
+              <HourHeader/>
+              {row1.map(d=>(
+                <GridRow key={d} dateStr={d} events={eventsForDate(d)}
+                  onDragSelect={(date,sh,eh)=>openAdd(date,sh,eh)}
+                  onEdit={openEdit} onDelete={handleDelete}/>
+              ))}
+            </Box>
+          </Box>
 
-        {/* Rows */}
-        {loading ? (
-          <Flex align="center" justify="center" style={{ height: 200 }}>
-            <Text color="gray">Loading…</Text>
-          </Flex>
-        ) : (
-          dates.map(d => (
-            <GridRow
-              key={d}
-              dateStr={d}
-              events={eventsForDate(d)}
-              onCellClick={(date, hour) => openAdd(date, hour, hour + 1)}
-              onDragSelect={(date, sh, eh) => openAdd(date, sh, eh)}
-              onEdit={openEdit}
-              onDelete={handleDelete}
-              onSleep={handleSleep}
-            />
-          ))
-        )}
-      </Box>
+          {/* Row group 2: days 16–end */}
+          {row2.length > 0 && (
+            <Box>
+              <Text size="2" weight="medium" mb="1" style={{ display:'block', color:'var(--gray-11)' }}>
+                Days {row1.length+1}–{totalDays}
+              </Text>
+              <Box style={{ overflowX:'auto', border:'1px solid var(--gray-a4)', borderRadius:'var(--radius-3)' }}>
+                <HourHeader/>
+                {row2.map(d=>(
+                  <GridRow key={d} dateStr={d} events={eventsForDate(d)}
+                    onDragSelect={(date,sh,eh)=>openAdd(date,sh,eh)}
+                    onEdit={openEdit} onDelete={handleDelete}/>
+                ))}
+              </Box>
+            </Box>
+          )}
+        </Flex>
+      )}
 
-      <EventDialog
-        open={dialogOpen}
-        event={editingEvent}
-        defaultDate={dialogDate}
-        defaultStart={dialogStartH}
-        defaultEnd={dialogEndH}
-        onSave={handleSave}
-        onClose={() => setDialogOpen(false)}
-      />
+      <EventDialog open={dialogOpen} event={editingEvent}
+        defaultDate={dialogDate} defaultStart={dialogSH} defaultEnd={dialogEH}
+        onSave={handleSave} onClose={()=>setDialogOpen(false)}/>
+
+      <SleepDialog open={sleepDialogOpen}
+        onApply={handleApplySleep} onClose={()=>setSleepOpen(false)}/>
     </Flex>
   );
 }
