@@ -181,10 +181,10 @@ export function SprintPanel({ sprints, isEditor, onSprintsChange }: SprintPanelP
                         size="1"
                         variant="soft"
                         color="green"
-                        title="Mark as completed"
+                        title="Mark this month as completed"
                         onClick={() => handleMarkComplete(sprint)}
                       >
-                        <CheckCircle size={13} /> Complete
+                        <CheckCircle size={13} /> Mark Done
                       </Button>
                     )}
                     <IconButton
