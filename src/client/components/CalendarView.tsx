@@ -67,9 +67,11 @@ function getSpan(ev: CalendarEvent): { startH: number; span: number } {
   if (!ev.start_time) return { startH: 0, span: 1 };
   const startH = parseInt(ev.start_time, 10);
   if (!ev.end_time) return { startH, span: 1 };
-  // treat :59 as ceiling
+  // '23:59' means "rest of day" — treat as hour 24
   const ep = ev.end_time.split(':');
-  const endH = ep[1] === '59' ? parseInt(ep[0], 10) + 1 : parseInt(ep[0], 10);
+  const endHour = parseInt(ep[0], 10);
+  const endMin  = parseInt(ep[1] ?? '0', 10);
+  const endH = endMin >= 59 ? endHour + 1 : endHour;
   return { startH, span: Math.max(1, Math.min(endH, 24) - startH) };
 }
 
@@ -349,7 +351,7 @@ function GridRow({ dateStr, events, onDragSelect, onEdit, onDelete }: RowProps):
 
   return (
     <Flex align="center"
-      style={{ borderBottom:'1px solid var(--gray-a3)', minHeight:ROW_H,
+      style={{ borderBottom:'1px solid var(--gray-a3)', minHeight:ROW_H, minWidth: LABEL_W + CELL_W * 24 + 20,
         background: isWeekend?'var(--gray-a2)':isToday?'var(--accent-a1)':'transparent' }}
       onMouseLeave={onML}>
       {/* Date label */}
@@ -437,24 +439,31 @@ export function CalendarView(): React.ReactElement {
 
   // Apply sleep to ALL days in the current month
   const handleApplySleep = async (sleepH:number, wakeH:number) => {
+    // First delete any existing sleep events for this month
+    const existingSleep = events.filter(e => e.title === 'Sleep');
+    if (existingSleep.length > 0) {
+      await Promise.all(existingSleep.map(e => api.deleteCalendarEvent(e.id)));
+      setEvents(prev => prev.filter(e => e.title !== 'Sleep'));
+    }
+
     const toCreate: CreateCalendarEventInput[] = [];
-    allDates.forEach((date, idx) => {
-      // Night block: sleepH → midnight (23:59)
-      const alreadyNight = events.some(e=>e.date===date&&e.title==='Sleep'&&e.start_time===toTimeStr(sleepH));
-      if (!alreadyNight) {
-        toCreate.push({ title:'Sleep', description:'Sleep block', event_type:'other',
-          date, start_time:toTimeStr(sleepH), end_time:'23:59', color:SLEEP_COLOR });
-      }
-      // Morning block: midnight → wakeH (on same date since it's the next calendar day)
-      const nextDate = allDates[idx+1] ?? toDateStr(year, month===12?1:month+1, 1);
-      const alreadyMorn = events.some(e=>e.date===nextDate&&e.title==='Sleep'&&e.start_time==='00:00');
-      if (!alreadyMorn) {
-        toCreate.push({ title:'Sleep', description:'Sleep block', event_type:'other',
-          date:nextDate, start_time:'00:00', end_time:toTimeStr(wakeH), color:SLEEP_COLOR });
-      }
+    // Night block on each day: sleepH → 23 (spans sleepH to end of day)
+    // Morning block on each day: 0 → wakeH (spans start of day to wakeH)
+    allDates.forEach((date) => {
+      // Night: e.g. 22:00–23:59 on this date
+      toCreate.push({
+        title: 'Sleep', description: 'Sleep', event_type: 'other',
+        date, start_time: toTimeStr(sleepH), end_time: '23:59', color: SLEEP_COLOR
+      });
+      // Morning: e.g. 00:00–08:00 on this same date
+      toCreate.push({
+        title: 'Sleep', description: 'Sleep', event_type: 'other',
+        date, start_time: '00:00', end_time: toTimeStr(wakeH), color: SLEEP_COLOR
+      });
     });
-    const created = await Promise.all(toCreate.map(i=>api.createCalendarEvent(i)));
-    setEvents(prev=>[...prev,...created]);
+
+    const created = await Promise.all(toCreate.map(i => api.createCalendarEvent(i)));
+    setEvents(prev => [...prev, ...created]);
   };
 
   const eventsForDate = (d:string) => events.filter(e=>e.date===d);
