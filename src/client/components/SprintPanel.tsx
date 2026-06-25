@@ -19,10 +19,12 @@ export interface SprintPanelProps {
   onSprintsChange: () => void;
 }
 
-/** Derive status from dates — no manual status needed. */
-function deriveStatus(start: string, end: string): 'active' | 'completed' {
+/** Derive status — respects manual 'completed', auto-sets based on dates otherwise. */
+function deriveStatus(sprint: Sprint): 'active' | 'completed' {
+  // If manually marked completed, respect that
+  if (sprint.status === 'completed') return 'completed';
   const today = new Date().toISOString().slice(0, 10);
-  if (end < today) return 'completed';
+  if (sprint.end_date < today) return 'completed';
   return 'active';
 }
 
@@ -80,7 +82,7 @@ export function SprintPanel({ sprints, isEditor, onSprintsChange }: SprintPanelP
     }
     setSaving(true);
     try {
-      const status = deriveStatus(startDate, endDate);
+      const status = deriveStatus({ ...editSprint, start_date: startDate, end_date: endDate, status: editSprint?.status ?? 'active' } as Sprint);
       const input: CreateSprintInput = {
         name: name.trim(),
         start_date: startDate,
@@ -119,8 +121,8 @@ export function SprintPanel({ sprints, isEditor, onSprintsChange }: SprintPanelP
 
   // Sort: active first, then completed by end date desc
   const sorted = [...sprints].sort((a, b) => {
-    const sa = deriveStatus(a.start_date, a.end_date);
-    const sb = deriveStatus(b.start_date, b.end_date);
+    const sa = deriveStatus(a);
+    const sb = deriveStatus(b);
     if (sa === 'active' && sb !== 'active') return -1;
     if (sb === 'active' && sa !== 'active') return 1;
     return b.end_date.localeCompare(a.end_date);
@@ -149,7 +151,7 @@ export function SprintPanel({ sprints, isEditor, onSprintsChange }: SprintPanelP
           <Text size="2" color="gray">No months yet. Create one to start planning.</Text>
         )}
         {sorted.map((sprint) => {
-          const status = deriveStatus(sprint.start_date, sprint.end_date);
+          const status = deriveStatus(sprint);
           return (
             <Box
               key={sprint.id}
