@@ -398,4 +398,196 @@ Yes — the app works in any mobile browser. Go to https://harikaranm21-teamtrac
 
 ---
 
+---
+
+## 18. How to Make Code Changes and Deploy
+
+### The Full Workflow
+
+Every code change follows this exact sequence:
+```
+Edit file → Build → Test locally → Commit to GitHub → Push to HF → HF rebuilds automatically
+```
+
+---
+
+### Step-by-Step: Example — Change "Kanban Board" to "Board"
+
+**Step 1 — Find the file to edit**
+
+The text "Kanban Board" lives in `src/client/App.tsx`. Open it in any code editor.
+
+Search for: `Kanban Board`
+
+You'll find this line:
+```tsx
+<Text size="5" weight="bold">Kanban Board</Text>
+```
+
+Change it to:
+```tsx
+<Text size="5" weight="bold">Board</Text>
+```
+
+**Step 2 — Build the changes**
+
+Open your terminal, go to the project folder:
+```bash
+cd /Users/harikarm/TeamTracker
+npm run build
+```
+
+Wait for:
+```
+Client bundle built successfully
+```
+
+**Step 3 — Test locally first**
+
+```bash
+npm start
+```
+
+Open http://localhost:3333 — verify your change looks correct.
+
+Press `Ctrl+C` to stop the local server when done.
+
+**Step 4 — Commit to GitHub**
+
+```bash
+git add -A
+git commit -m "fix: rename Kanban Board to Board"
+git push origin main
+```
+
+**Step 5 — Push to Hugging Face (live site)**
+
+```bash
+git push space main
+```
+
+HF will automatically rebuild and redeploy. Takes 3–5 minutes.
+Your live site at `https://harikaranm21-teamtracker.hf.space` updates automatically.
+
+---
+
+### Where to Find What (File Map)
+
+| What you want to change | File to edit |
+|------------------------|-------------|
+| Any UI text / labels | `src/client/App.tsx` or the relevant component |
+| Board page | `src/client/components/KanbanBoard.tsx` |
+| Task card appearance | `src/client/components/TaskCard.tsx` |
+| Task create/edit form | `src/client/components/TaskDialog.tsx` |
+| Months page | `src/client/components/SprintPanel.tsx` |
+| Team members page | `src/client/components/MembersPanel.tsx` |
+| Dashboard charts | `src/client/components/Dashboard.tsx` |
+| Calendar | `src/client/components/CalendarView.tsx` |
+| Login / Register page | `src/client/components/LoginPage.tsx` |
+| Admin panel | `src/client/components/AdminPanel.tsx` |
+| API calls (frontend) | `src/client/api.ts` |
+| Server routes (backend) | `src/server/routes/` folder |
+| Database schema | `src/server/storage/db.ts` |
+| Sidebar navigation labels | `src/client/App.tsx` — look for the `NAV` array |
+
+---
+
+### Common Changes and Exactly Where to Make Them
+
+**Rename a navigation tab (e.g. "Team" → "Members")**
+
+File: `src/client/App.tsx`
+Find:
+```tsx
+{ id: 'members', label: 'Team', icon: <Users size={16} /> },
+```
+Change `'Team'` to `'Members'`.
+
+**Change the app name "TeamTracker"**
+
+File: `src/client/App.tsx`
+Find:
+```tsx
+<Text size="4" weight="bold">TeamTracker</Text>
+```
+Change to whatever you want.
+
+**Add a new column to the Kanban board**
+
+File: `src/client/components/KanbanBoard.tsx`
+Find the `COLUMNS` array and add a new entry.
+Also update `TaskStatus` type in `src/shared/types.ts`
+and add the new status to the DB schema in `src/server/storage/db.ts`.
+
+**Change priority labels (High/Medium/Low)**
+
+File: `src/client/components/TaskCard.tsx` and `src/client/components/TaskDialog.tsx`
+
+**Change avatar colors for members**
+
+File: `src/server/storage/members.ts` — find the `COLORS` array.
+
+---
+
+### Deploying Only Frontend Changes (Faster)
+
+If you only changed client-side files (anything in `src/client/`), you only need to rebuild the client:
+
+```bash
+npm run build:client   # faster than full build
+git add -A
+git commit -m "your message"
+git push origin main
+git push space main
+```
+
+If you changed server files (`src/server/`), always do the full build:
+```bash
+npm run build
+```
+
+---
+
+### Checking if HF Deployed Successfully
+
+After `git push space main`:
+1. Go to https://huggingface.co/spaces/Harikaranm21/TeamTracker
+2. Click the **"App"** tab
+3. You'll see **"Building"** status while it rebuilds
+4. Once it shows **"Running"** — your changes are live
+
+If it shows **"Error"** — click **"Logs"** to see what went wrong.
+
+---
+
+### Quick Reference Commands
+
+```bash
+# Go to project folder
+cd /Users/harikarm/TeamTracker
+
+# Build everything
+npm run build
+
+# Build only frontend (faster if only UI changes)
+npm run build:client
+
+# Start locally to test
+npm start
+
+# Save changes to GitHub
+git add -A
+git commit -m "describe your change here"
+git push origin main
+
+# Deploy to live site (Hugging Face)
+git push space main
+
+# Run tests
+npm test
+```
+
+
+---
+
 *Last updated: June 2026*
