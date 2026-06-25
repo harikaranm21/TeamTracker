@@ -39,8 +39,15 @@ const SLEEP_COLOR = '#3B82F6';
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 function pad2(n: number): string { return String(n).padStart(2,'0'); }
-function toTimeStr(h: number): string { return `${pad2(h)}:00`; }
+function toTimeStr(h: number): string { return `${to12h(h)}:00`; }
 function todayStr(): string { return new Date().toISOString().slice(0,10); }
+
+/** Convert 24h integer to 12h AM/PM label, e.g. 0→12am, 13→1pm */
+function to12h(h: number): string {
+  if (h === 0)  return '12am';
+  if (h === 12) return '12pm';
+  return h < 12 ? `${h}am` : `${h-12}pm`;
+}
 
 function daysInMonth(year: number, month: number): number {
   return new Date(year, month, 0).getDate(); // month is 1-indexed
@@ -149,7 +156,7 @@ function EventDialog({ open, event, defaultDate, defaultStart, defaultEnd, onSav
               <Select.Root value={String(startH)} onValueChange={v=>{ const h=Number(v); setStartH(h); if(endH<=h) setEndH(h+1); }}>
                 <Select.Trigger mt="1" style={{ width:'100%' }} />
                 <Select.Content>
-                  {HOURS.map(h=><Select.Item key={h} value={String(h)}>{toTimeStr(h)}</Select.Item>)}
+                  {HOURS.map(h=><Select.Item key={h} value={String(h)}>{to12h(h)}</Select.Item>)}
                 </Select.Content>
               </Select.Root>
             </Box>
@@ -158,12 +165,12 @@ function EventDialog({ open, event, defaultDate, defaultStart, defaultEnd, onSav
               <Select.Root value={String(endH)} onValueChange={v=>setEndH(Number(v))}>
                 <Select.Trigger mt="1" style={{ width:'100%' }} />
                 <Select.Content>
-                  {HOURS.filter(h=>h>startH).map(h=><Select.Item key={h} value={String(h)}>{toTimeStr(h)}</Select.Item>)}
+                  {HOURS.filter(h=>h>startH).map(h=><Select.Item key={h} value={String(h)}>{to12h(h)}</Select.Item>)}
                 </Select.Content>
               </Select.Root>
             </Box>
           </Flex>
-          <Text size="1" color="gray">{endH-startH} hour{endH-startH!==1?'s':''} · {toTimeStr(startH)}–{toTimeStr(endH)}</Text>
+          <Text size="1" color="gray">{endH-startH} hour{endH-startH!==1?'s':''} · {to12h(startH)}–{to12h(endH)}</Text>
           {error && <Text size="2" color="red">{error}</Text>}
         </Flex>
         <Flex gap="3" mt="4" justify="end">
@@ -179,11 +186,12 @@ function EventDialog({ open, event, defaultDate, defaultStart, defaultEnd, onSav
 
 interface SleepDialogProps {
   open: boolean;
+  monthName: string;
   onApply: (sleepStart: number, wakeEnd: number) => Promise<void>;
   onClose: () => void;
 }
 
-function SleepDialog({ open, onApply, onClose }: SleepDialogProps): React.ReactElement {
+function SleepDialog({ open, monthName, onApply, onClose }: SleepDialogProps): React.ReactElement {
   const [sleepH, setSleepH] = useState(22); // 10 PM
   const [wakeH, setWakeH]   = useState(8);  // 8 AM
   const [applying, setApplying] = useState(false);
@@ -214,7 +222,7 @@ function SleepDialog({ open, onApply, onClose }: SleepDialogProps): React.ReactE
             <Select.Root value={String(sleepH)} onValueChange={v=>setSleepH(Number(v))}>
               <Select.Trigger mt="1" style={{ width:'100%' }} />
               <Select.Content>
-                {HOURS.map(h=><Select.Item key={h} value={String(h)}>{toTimeStr(h)}</Select.Item>)}
+                {HOURS.map(h=><Select.Item key={h} value={String(h)}>{to12h(h)}</Select.Item>)}
               </Select.Content>
             </Select.Root>
           </Box>
@@ -223,19 +231,19 @@ function SleepDialog({ open, onApply, onClose }: SleepDialogProps): React.ReactE
             <Select.Root value={String(wakeH)} onValueChange={v=>setWakeH(Number(v))}>
               <Select.Trigger mt="1" style={{ width:'100%' }} />
               <Select.Content>
-                {HOURS.map(h=><Select.Item key={h} value={String(h)}>{toTimeStr(h)}</Select.Item>)}
+                {HOURS.map(h=><Select.Item key={h} value={String(h)}>{to12h(h)}</Select.Item>)}
               </Select.Content>
             </Select.Root>
           </Box>
         </Flex>
         <Text size="1" color="gray" mt="2" style={{ display:'block' }}>
-          Tonight: {toTimeStr(sleepH)}–midnight · Tomorrow morning: midnight–{toTimeStr(wakeH)}
+          Tonight: {to12h(sleepH)}–midnight · Tomorrow morning: midnight–{to12h(wakeH)}
         </Text>
         {error && <Text size="2" color="red" mt="2">{error}</Text>}
         <Flex gap="3" mt="4" justify="end">
           <Dialog.Close><Button variant="soft" color="gray" onClick={onClose}>Cancel</Button></Dialog.Close>
-          <Button color="blue" onClick={handleApply} loading={applying}>
-            Apply to all {MONTHS[new Date().getMonth()]} days
+            <Button color="blue" onClick={handleApply} loading={applying}>
+            Apply to all {monthName} days
           </Button>
         </Flex>
       </Dialog.Content>
@@ -459,7 +467,7 @@ export function CalendarView(): React.ReactElement {
       <Flex style={{ padding:'3px 2px' }}>
         {HOURS.map(h=>(
           <Box key={h} style={{ width:CELL_W, minWidth:CELL_W, textAlign:'center', flexShrink:0, marginRight:2 }}>
-            <Text size="1" color="gray">{pad2(h)}</Text>
+            <Text size="1" color="gray">{to12h(h)}</Text>
           </Box>
         ))}
       </Flex>
@@ -551,7 +559,7 @@ export function CalendarView(): React.ReactElement {
         defaultDate={dialogDate} defaultStart={dialogSH} defaultEnd={dialogEH}
         onSave={handleSave} onClose={()=>setDialogOpen(false)}/>
 
-      <SleepDialog open={sleepDialogOpen}
+      <SleepDialog open={sleepDialogOpen} monthName={MONTHS[month-1]}
         onApply={handleApplySleep} onClose={()=>setSleepOpen(false)}/>
     </Flex>
   );
