@@ -78,6 +78,21 @@ export const updateUserRole = (id: number, role: string): Promise<AuthUser> =>
 export const deleteUser = (id: number): Promise<void> =>
   request(`/api/auth/users/${id}`, { method: 'DELETE' });
 
+// Admin cleanup
+export interface CleanupStats {
+  tasks: number; doneTasks: number; calendarEvents: number;
+  months: number; completedMonths: number; members: number; users: number;
+}
+export const fetchAdminStats = (): Promise<CleanupStats> => request('/api/admin/stats');
+export const cleanupDoneTasks = (): Promise<{ deleted: number; message: string }> =>
+  request('/api/admin/cleanup/done-tasks', { method: 'DELETE' });
+export const cleanupCompletedMonths = (): Promise<{ deleted: number; message: string }> =>
+  request('/api/admin/cleanup/completed-months', { method: 'DELETE' });
+export const cleanupOldCalendar = (months: number): Promise<{ deleted: number; message: string }> =>
+  request(`/api/admin/cleanup/old-calendar?months=${months}`, { method: 'DELETE' });
+export const cleanupAll = (calendarMonths: number): Promise<{ doneTasks: number; completedMonths: number; oldCalendarEvents: number; message: string }> =>
+  request(`/api/admin/cleanup/all?calendarMonths=${calendarMonths}`, { method: 'DELETE' });
+
 // Calendar
 export const fetchCalendarMonth = (year: number, month: number): Promise<CalendarEvent[]> =>
   request(`/api/calendar?year=${year}&month=${month}`);
