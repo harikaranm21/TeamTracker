@@ -21,7 +21,7 @@ RUN mkdir -p /data
 ENV NODE_ENV=production
 ENV PORT=7860
 ENV DB_PATH=/data/teamtracker.db
-ENV JWT_SECRET=e5b143696a5c489701ac2ad5024c6653a1dfca8cabbe5f46fabe10a8bcb57544
+# JWT_SECRET is set via HF Space Secrets (Settings → Variables and secrets)
 
 # HF Spaces uses port 7860
 EXPOSE 7860
