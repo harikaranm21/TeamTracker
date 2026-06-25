@@ -67,10 +67,25 @@ function initSchema(db: Database.Database): void {
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
+    CREATE TABLE IF NOT EXISTS calendar_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      title TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      event_type TEXT NOT NULL DEFAULT 'task' CHECK(event_type IN ('task', 'meeting', 'reminder', 'other')),
+      date TEXT NOT NULL,
+      start_time TEXT,
+      end_time TEXT,
+      color TEXT NOT NULL DEFAULT '#6E56CF',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
     CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(status);
     CREATE INDEX IF NOT EXISTS idx_tasks_sprint ON tasks(sprint_id);
     CREATE INDEX IF NOT EXISTS idx_tasks_assignee ON tasks(assignee_id);
     CREATE INDEX IF NOT EXISTS idx_users_username ON users(username);
+    CREATE INDEX IF NOT EXISTS idx_calendar_user_date ON calendar_events(user_id, date);
   `);
 
   // Migrations: safely add columns to existing databases
@@ -79,4 +94,22 @@ function initSchema(db: Database.Database): void {
   if (!colNames.includes('due_date')) {
     db.exec('ALTER TABLE tasks ADD COLUMN due_date TEXT');
   }
+
+  // Migration: create calendar_events table if it doesn't exist on older DBs
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS calendar_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      title TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      event_type TEXT NOT NULL DEFAULT 'task' CHECK(event_type IN ('task', 'meeting', 'reminder', 'other')),
+      date TEXT NOT NULL,
+      start_time TEXT,
+      end_time TEXT,
+      color TEXT NOT NULL DEFAULT '#6E56CF',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_calendar_user_date ON calendar_events(user_id, date);
+  `);
 }

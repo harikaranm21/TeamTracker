@@ -7,7 +7,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Flex, Box, Text, Button, Separator, Avatar, DropdownMenu, Badge } from '@radix-ui/themes';
 import {
-  SquaresFour, ChartBar, Users, Kanban, Lightning, SignOut, UserCircle, ShieldCheck
+  SquaresFour, ChartBar, Users, Kanban, Lightning, SignOut, UserCircle, ShieldCheck, CalendarBlank
 } from '@phosphor-icons/react';
 import { KanbanBoard } from './components/KanbanBoard';
 import { TaskDialog } from './components/TaskDialog';
@@ -16,12 +16,13 @@ import { MembersPanel } from './components/MembersPanel';
 import { Dashboard } from './components/Dashboard';
 import { AdminPanel } from './components/AdminPanel';
 import { LoginPage } from './components/LoginPage';
+import { CalendarView } from './components/CalendarView';
 import { useAuth } from './hooks/useAuth';
 import { useConfirm } from './hooks/useConfirm';
 import type { Task, Member, Sprint, TaskStatus, CreateTaskInput, UpdateTaskInput } from '../shared/types';
 import * as api from './api';
 
-type NavTab = 'board' | 'dashboard' | 'sprints' | 'members' | 'admin';
+type NavTab = 'board' | 'dashboard' | 'sprints' | 'members' | 'admin' | 'calendar';
 
 export default function App(): React.ReactElement {
   const { user, loading: authLoading, logout } = useAuth();
@@ -166,15 +167,20 @@ export default function App(): React.ReactElement {
     return <LoginPage onSuccess={() => setShowLogin(false)} />;
   }
 
-  const NAV: { id: NavTab; label: string; icon: React.ReactNode; adminOnly?: boolean }[] = [
+  const NAV: { id: NavTab; label: string; icon: React.ReactNode; adminOnly?: boolean; authOnly?: boolean }[] = [
     { id: 'board', label: 'Board', icon: <Kanban size={16} /> },
     { id: 'dashboard', label: 'Dashboard', icon: <ChartBar size={16} /> },
     { id: 'sprints', label: 'Sprints', icon: <Lightning size={16} /> },
     { id: 'members', label: 'Team', icon: <Users size={16} /> },
+    { id: 'calendar', label: 'Calendar', icon: <CalendarBlank size={16} />, authOnly: true },
     { id: 'admin', label: 'Users', icon: <ShieldCheck size={16} />, adminOnly: true },
   ];
 
-  const visibleNav = NAV.filter((item) => !item.adminOnly || isAdmin);
+  const visibleNav = NAV.filter((item) => {
+    if (item.adminOnly) return isAdmin;
+    if (item.authOnly) return !!user;
+    return true;
+  });
 
   return (
     <Flex style={{ height: '100vh', overflow: 'hidden' }}>
@@ -344,6 +350,8 @@ export default function App(): React.ReactElement {
             )}
 
             {activeTab === 'admin' && isAdmin && <AdminPanel />}
+
+            {activeTab === 'calendar' && user && <CalendarView />}
           </>
         )}
       </Box>

@@ -36,6 +36,36 @@ export interface AuthUser {
   role: 'pending' | 'editor' | 'admin';
 }
 
+// ── Calendar types ────────────────────────────────────────────────────────────
+
+export type CalendarEventType = 'task' | 'meeting' | 'reminder' | 'other';
+
+export interface CalendarEvent {
+  id: number;
+  user_id: number;
+  title: string;
+  description: string;
+  event_type: CalendarEventType;
+  date: string;        // YYYY-MM-DD
+  start_time: string | null;  // HH:MM
+  end_time: string | null;    // HH:MM
+  color: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreateCalendarEventInput {
+  title: string;
+  description?: string;
+  event_type?: CalendarEventType;
+  date: string;
+  start_time?: string | null;
+  end_time?: string | null;
+  color?: string;
+}
+
+export interface UpdateCalendarEventInput extends Partial<CreateCalendarEventInput> {}
+
 export interface Member {
   id: number;
   name: string;

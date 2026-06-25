@@ -8,6 +8,7 @@ import type {
   CreateMemberInput, CreateSprintInput, UpdateSprintInput,
   DashboardStats, VelocityDataPoint, AssigneeDistribution, StatusDistribution,
   AuthUser, CreateUserInput,
+  CalendarEvent, CreateCalendarEventInput, UpdateCalendarEventInput,
 } from '../shared/types';
 
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
@@ -76,3 +77,15 @@ export const updateUserRole = (id: number, role: string): Promise<AuthUser> =>
   request(`/api/auth/users/${id}/role`, { method: 'PATCH', body: JSON.stringify({ role }) });
 export const deleteUser = (id: number): Promise<void> =>
   request(`/api/auth/users/${id}`, { method: 'DELETE' });
+
+// Calendar
+export const fetchCalendarMonth = (year: number, month: number): Promise<CalendarEvent[]> =>
+  request(`/api/calendar?year=${year}&month=${month}`);
+export const fetchCalendarDay = (date: string): Promise<CalendarEvent[]> =>
+  request(`/api/calendar/day?date=${date}`);
+export const createCalendarEvent = (input: CreateCalendarEventInput): Promise<CalendarEvent> =>
+  request('/api/calendar', { method: 'POST', body: JSON.stringify(input) });
+export const updateCalendarEvent = (id: number, input: UpdateCalendarEventInput): Promise<CalendarEvent> =>
+  request(`/api/calendar/${id}`, { method: 'PATCH', body: JSON.stringify(input) });
+export const deleteCalendarEvent = (id: number): Promise<void> =>
+  request(`/api/calendar/${id}`, { method: 'DELETE' });
