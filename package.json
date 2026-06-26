@@ -22,8 +22,7 @@
     "jsonwebtoken": "^9.0.3",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
-    "recharts": "^2.12.2",
-    "xlsx": "^0.18.5"
+    "recharts": "^2.12.2"
   },
   "devDependencies": {
     "@testing-library/react": "^14.3.1",
@@ -36,10 +35,10 @@
     "@types/node": "^20.11.5",
     "@types/react": "^18.2.48",
     "@types/react-dom": "^18.2.18",
-    "@vitest/coverage-v8": "^1.6.1",
-    "esbuild": "^0.20.0",
+    "@vitest/coverage-v8": "^4.1.9",
+    "esbuild": "^0.28.1",
     "happy-dom": "^20.10.6",
     "typescript": "^5.3.3",
-    "vitest": "^1.6.1"
+    "vitest": "^4.1.9"
   }
 }
