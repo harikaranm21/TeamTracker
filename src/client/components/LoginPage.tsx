@@ -13,7 +13,7 @@ import * as api from '../api';
 type Mode = 'login' | 'register';
 
 export function LoginPage({ onSuccess }: { onSuccess?: () => void } = {}): React.ReactElement {
-  const { login } = useAuth();
+  const { login, refresh } = useAuth();
   const [mode, setMode] = useState<Mode>('login');
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
@@ -44,9 +44,11 @@ export function LoginPage({ onSuccess }: { onSuccess?: () => void } = {}): React
       } else {
         const result = await api.authRegister({ username, email, password });
         if (result.user.role === 'admin') {
-          // First user — auto logged in via cookie, trigger re-check
-          await login(username, password);
+          // First user — auto-admin, cookie already set, just refresh auth state
+          await refresh();
+          onSuccess?.();
         } else {
+          // Pending user — show message and switch to login tab
           setSuccessMsg(result.message ?? 'Registration successful. Await admin approval.');
           reset('login');
         }

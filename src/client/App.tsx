@@ -167,7 +167,7 @@ export default function App(): React.ReactElement {
   }
 
   if (showLogin) {
-    return <LoginPage onSuccess={() => setShowLogin(false)} />;
+    return <LoginPage onSuccess={() => { setShowLogin(false); }} />;
   }
 
   const NAV: { id: NavTab; label: string; icon: React.ReactNode; adminOnly?: boolean; authOnly?: boolean }[] = [
