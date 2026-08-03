@@ -130,53 +130,18 @@ export function Dashboard(): React.ReactElement {
             />
             <Select.Content>
               <Select.Item value="all">All months</Select.Item>
-              {sprints.length > 0 && (
-                <>
-                  {sprints.filter((s) => s.status === 'active').length > 0 && (
-                    <Select.Group>
-                      <Select.Label>Active</Select.Label>
-                      {sprints
-                        .filter((s) => s.status === 'active')
-                        .map((s) => (
-                          <Select.Item key={s.id} value={String(s.id)}>
-                            {s.name}
-                          </Select.Item>
-                        ))}
-                    </Select.Group>
-                  )}
-                  {sprints.filter((s) => s.status === 'completed').length > 0 && (
-                    <Select.Group>
-                      <Select.Label>Completed</Select.Label>
-                      {sprints
-                        .filter((s) => s.status === 'completed')
-                        .map((s) => (
-                          <Select.Item key={s.id} value={String(s.id)}>
-                            {s.name}
-                          </Select.Item>
-                        ))}
-                    </Select.Group>
-                  )}
-                  {sprints.filter((s) => s.status === 'planning').length > 0 && (
-                    <Select.Group>
-                      <Select.Label>Planning</Select.Label>
-                      {sprints
-                        .filter((s) => s.status === 'planning')
-                        .map((s) => (
-                          <Select.Item key={s.id} value={String(s.id)}>
-                            {s.name}
-                          </Select.Item>
-                        ))}
-                    </Select.Group>
-                  )}
-                </>
-              )}
+              {[...sprints]
+                .sort((a, b) => b.start_date.localeCompare(a.start_date))
+                .map((s) => (
+                  <Select.Item key={s.id} value={String(s.id)}>
+                    {s.name}
+                  </Select.Item>
+                ))}
             </Select.Content>
           </Select.Root>
 
           {selectedSprint && (
-            <Text size="1" color={selectedSprint.status === 'active' ? 'green' : selectedSprint.status === 'completed' ? 'gray' : 'blue'}>
-              {selectedSprint.status === 'active' ? '● Active' : selectedSprint.status === 'completed' ? '✓ Completed' : '◌ Planning'}
-            </Text>
+            <Text size="1" color="gray">{selectedSprint.name}</Text>
           )}
         </Flex>
       </Flex>
