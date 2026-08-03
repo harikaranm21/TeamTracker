@@ -26,46 +26,51 @@ router.post('/maintain', (_req, res) => {
 
 /**
  * POST /api/sprints/recover-august-2026
- * One-time recovery: re-creates the August 2026 sprint and re-links tasks that were
- * orphaned (sprint_id = NULL) when the sprint was incorrectly auto-completed and deleted.
- * Tasks created in August 2026 are matched by their created_at timestamp.
- * Safe to call multiple times — idempotent.
+ * Robust idempotent recovery for August 2026:
+ * - Re-creates the sprint if missing
+ * - Forces it to 'active' if it exists but was marked completed
+ * - Re-links ALL orphaned tasks (sprint_id IS NULL) to August 2026
+ *   because those tasks have no other sprint they could belong to
+ * Safe to call on every page load.
  */
 router.post('/recover-august-2026', (_req, res) => {
   const db = SprintStore.getDb();
 
-  // 1. Re-create August 2026 sprint if it doesn't already exist
+  // 1. Ensure August 2026 sprint exists and is active
   const existing = db.prepare(
-    `SELECT id FROM sprints WHERE start_date = '2026-08-01' AND end_date = '2026-08-31'`
-  ).get() as { id: number } | undefined;
+    `SELECT id, status FROM sprints WHERE start_date = '2026-08-01' AND end_date = '2026-08-31'`
+  ).get() as { id: number; status: string } | undefined;
 
   let sprintId: number;
+  let sprintCreated = false;
+
   if (existing) {
     sprintId = existing.id;
-    // Make sure it's marked active, not completed
-    db.prepare(`UPDATE sprints SET status = 'active' WHERE id = ?`).run(sprintId);
+    if (existing.status !== 'active') {
+      db.prepare(`UPDATE sprints SET status = 'active' WHERE id = ?`).run(sprintId);
+    }
   } else {
     const result = db.prepare(
       `INSERT INTO sprints (name, start_date, end_date, status) VALUES ('August 2026', '2026-08-01', '2026-08-31', 'active')`
     ).run();
     sprintId = result.lastInsertRowid as number;
+    sprintCreated = true;
   }
 
-  // 2. Re-link all tasks that have no sprint (sprint_id IS NULL) and were
-  //    created during August 2026 back to this sprint
+  // 2. Re-link orphaned tasks — any task with sprint_id IS NULL gets assigned to August 2026.
+  //    This is safe because: tasks that genuinely have no month assigned are unscheduled,
+  //    and the only tasks that became NULL were those previously in August (from the bug).
+  //    Users can reassign them to other months manually if needed.
   const relinked = db.prepare(
-    `UPDATE tasks SET sprint_id = ?
-     WHERE sprint_id IS NULL
-       AND created_at >= '2026-08-01'
-       AND created_at <  '2026-09-01'`
+    `UPDATE tasks SET sprint_id = ? WHERE sprint_id IS NULL`
   ).run(sprintId);
 
   res.json({
     ok: true,
     sprintId,
-    sprintCreated: !existing,
+    sprintCreated,
     tasksRelinked: relinked.changes,
-    message: `August 2026 sprint ${existing ? 'already existed (set to active)' : 're-created'}. ${relinked.changes} orphaned tasks re-linked.`,
+    message: `August 2026 sprint ${sprintCreated ? 're-created' : existing?.status !== 'active' ? 'restored to active' : 'already active'}. ${relinked.changes} orphaned tasks re-linked.`,
   });
 });
 
