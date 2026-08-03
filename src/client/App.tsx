@@ -65,20 +65,24 @@ export default function App(): React.ReactElement {
   const loadSprints = useCallback(async (): Promise<void> => {
     const data = await api.fetchSprints().catch(() => [] as Sprint[]);
     setSprints(data);
-    // Set board filter to the active sprint if no filter is selected yet
+    // Default board filter to the active sprint on first load.
+    // If there is no active sprint (e.g. maintenance hasn't run yet or data was lost),
+    // fall back to null so ALL tasks are visible rather than showing a blank board.
     setBoardSprintFilter((prev) => {
-      if (prev !== null) return prev; // already set by user, don't override
+      if (prev !== null) return prev; // user already picked something — don't override
       const active = data.find((s) => s.status === 'active');
-      return active ? active.id : null;
+      return active ? active.id : null; // null = show all tasks (safe fallback)
     });
   }, []);
 
   useEffect(() => {
-    // Trigger server-side sprint maintenance first (auto-complete past months, auto-create current month),
-    // then load all data so the client sees the already-maintained state.
+    // 1. Trigger sprint maintenance (fix past months, create current month if missing)
+    // 2. Run one-time August 2026 recovery (idempotent — safe on every load)
+    // 3. Load all data so the client sees the fully recovered state
     setLoading(true);
     api.maintainSprints()
       .catch(console.error)
+      .then(() => api.recoverAugust2026().catch(console.error))
       .finally(() => {
         Promise.all([loadTasks(), loadMembers(), loadSprints()]).finally(() => setLoading(false));
       });

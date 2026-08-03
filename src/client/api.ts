@@ -50,6 +50,9 @@ export const deleteMember = (id: number): Promise<void> =>
 export const fetchSprints = (): Promise<Sprint[]> => request('/api/sprints');
 export const maintainSprints = (): Promise<{ ok: boolean; completed: number; created: boolean }> =>
   request('/api/sprints/maintain', { method: 'POST' });
+// One-time recovery for August 2026 data loss — safe to call repeatedly (idempotent)
+export const recoverAugust2026 = (): Promise<{ ok: boolean; sprintId: number; sprintCreated: boolean; tasksRelinked: number; message: string }> =>
+  request('/api/sprints/recover-august-2026', { method: 'POST' });
 export const createSprint = (input: CreateSprintInput): Promise<Sprint> =>
   request('/api/sprints', { method: 'POST', body: JSON.stringify(input) });
 export const updateSprint = (id: number, input: UpdateSprintInput): Promise<Sprint> =>

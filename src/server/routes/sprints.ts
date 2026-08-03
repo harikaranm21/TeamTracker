@@ -24,6 +24,51 @@ router.post('/maintain', (_req, res) => {
   res.json({ ok: true, ...result });
 });
 
+/**
+ * POST /api/sprints/recover-august-2026
+ * One-time recovery: re-creates the August 2026 sprint and re-links tasks that were
+ * orphaned (sprint_id = NULL) when the sprint was incorrectly auto-completed and deleted.
+ * Tasks created in August 2026 are matched by their created_at timestamp.
+ * Safe to call multiple times — idempotent.
+ */
+router.post('/recover-august-2026', (_req, res) => {
+  const db = SprintStore.getDb();
+
+  // 1. Re-create August 2026 sprint if it doesn't already exist
+  const existing = db.prepare(
+    `SELECT id FROM sprints WHERE start_date = '2026-08-01' AND end_date = '2026-08-31'`
+  ).get() as { id: number } | undefined;
+
+  let sprintId: number;
+  if (existing) {
+    sprintId = existing.id;
+    // Make sure it's marked active, not completed
+    db.prepare(`UPDATE sprints SET status = 'active' WHERE id = ?`).run(sprintId);
+  } else {
+    const result = db.prepare(
+      `INSERT INTO sprints (name, start_date, end_date, status) VALUES ('August 2026', '2026-08-01', '2026-08-31', 'active')`
+    ).run();
+    sprintId = result.lastInsertRowid as number;
+  }
+
+  // 2. Re-link all tasks that have no sprint (sprint_id IS NULL) and were
+  //    created during August 2026 back to this sprint
+  const relinked = db.prepare(
+    `UPDATE tasks SET sprint_id = ?
+     WHERE sprint_id IS NULL
+       AND created_at >= '2026-08-01'
+       AND created_at <  '2026-09-01'`
+  ).run(sprintId);
+
+  res.json({
+    ok: true,
+    sprintId,
+    sprintCreated: !existing,
+    tasksRelinked: relinked.changes,
+    message: `August 2026 sprint ${existing ? 'already existed (set to active)' : 're-created'}. ${relinked.changes} orphaned tasks re-linked.`,
+  });
+});
+
 router.get('/:id', (req, res) => {
   const sprint = SprintStore.getSprintById(Number(req.params.id));
   if (!sprint) return res.status(404).json({ error: 'Sprint not found' });
