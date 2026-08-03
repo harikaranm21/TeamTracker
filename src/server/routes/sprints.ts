@@ -14,6 +14,16 @@ router.get('/', (_req, res) => {
   res.json(SprintStore.getAllSprints());
 });
 
+/**
+ * POST /api/sprints/maintain
+ * Triggers auto-maintenance: complete past months and create the current month if missing.
+ * Called by the client on page load to ensure data is always fresh.
+ */
+router.post('/maintain', (_req, res) => {
+  const result = SprintStore.autoMaintainSprints();
+  res.json({ ok: true, ...result });
+});
+
 router.get('/:id', (req, res) => {
   const sprint = SprintStore.getSprintById(Number(req.params.id));
   if (!sprint) return res.status(404).json({ error: 'Sprint not found' });

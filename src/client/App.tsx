@@ -5,7 +5,7 @@
  * @module client/App
  */
 import React, { useState, useEffect, useCallback } from 'react';
-import { Flex, Box, Text, Button, Separator, Avatar, DropdownMenu, Badge } from '@radix-ui/themes';
+import { Flex, Box, Text, Button, Separator, Avatar, DropdownMenu, Badge, Select } from '@radix-ui/themes';
 import {
   SquaresFour, ChartBar, Users, Kanban, Lightning, SignOut, UserCircle, ShieldCheck, CalendarBlank, MagnifyingGlass, Key
 } from '@phosphor-icons/react';
@@ -45,6 +45,9 @@ export default function App(): React.ReactElement {
   const [defaultStatus, setDefaultStatus] = useState<TaskStatus>('todo');
   const [loading, setLoading] = useState(true);
 
+  // Board month filter — null means show all tasks
+  const [boardSprintFilter, setBoardSprintFilter] = useState<number | null>(null);
+
   // Styled confirm dialog (replaces window.confirm)
   const { confirm, ConfirmDialog } = useConfirm();
 
@@ -62,11 +65,23 @@ export default function App(): React.ReactElement {
   const loadSprints = useCallback(async (): Promise<void> => {
     const data = await api.fetchSprints().catch(() => [] as Sprint[]);
     setSprints(data);
+    // Set board filter to the active sprint if no filter is selected yet
+    setBoardSprintFilter((prev) => {
+      if (prev !== null) return prev; // already set by user, don't override
+      const active = data.find((s) => s.status === 'active');
+      return active ? active.id : null;
+    });
   }, []);
 
   useEffect(() => {
+    // Trigger server-side sprint maintenance first (auto-complete past months, auto-create current month),
+    // then load all data so the client sees the already-maintained state.
     setLoading(true);
-    Promise.all([loadTasks(), loadMembers(), loadSprints()]).finally(() => setLoading(false));
+    api.maintainSprints()
+      .catch(console.error)
+      .finally(() => {
+        Promise.all([loadTasks(), loadMembers(), loadSprints()]).finally(() => setLoading(false));
+      });
   }, [loadTasks, loadMembers, loadSprints]);
 
   // ── Task mutations (optimistic) ───────────────────────────────────────────
@@ -330,8 +345,55 @@ export default function App(): React.ReactElement {
           <>
             {activeTab === 'board' && (
               <Box style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-                <Flex justify="between" align="center" mb="3" gap="3">
+                <Flex justify="between" align="center" mb="3" gap="3" wrap="wrap">
                   <Text size="5" weight="bold" style={{ flexShrink: 0 }}>Task Board</Text>
+
+                  {/* Month filter */}
+                  <Flex align="center" gap="2" style={{ flexShrink: 0 }}>
+                    <Text size="2" color="gray" style={{ flexShrink: 0 }}>Month:</Text>
+                    <Select.Root
+                      value={boardSprintFilter == null ? 'all' : String(boardSprintFilter)}
+                      onValueChange={(val) => setBoardSprintFilter(val === 'all' ? null : Number(val))}
+                    >
+                      <Select.Trigger placeholder="All months" style={{ minWidth: 150 }} />
+                      <Select.Content>
+                        <Select.Item value="all">All months</Select.Item>
+                        {sprints.filter((s) => s.status === 'active').length > 0 && (
+                          <Select.Group>
+                            <Select.Label>Active</Select.Label>
+                            {sprints.filter((s) => s.status === 'active').map((s) => (
+                              <Select.Item key={s.id} value={String(s.id)}>{s.name}</Select.Item>
+                            ))}
+                          </Select.Group>
+                        )}
+                        {sprints.filter((s) => s.status === 'completed').length > 0 && (
+                          <Select.Group>
+                            <Select.Label>Completed</Select.Label>
+                            {sprints.filter((s) => s.status === 'completed').map((s) => (
+                              <Select.Item key={s.id} value={String(s.id)}>{s.name}</Select.Item>
+                            ))}
+                          </Select.Group>
+                        )}
+                        {sprints.filter((s) => s.status === 'planning').length > 0 && (
+                          <Select.Group>
+                            <Select.Label>Planning</Select.Label>
+                            {sprints.filter((s) => s.status === 'planning').map((s) => (
+                              <Select.Item key={s.id} value={String(s.id)}>{s.name}</Select.Item>
+                            ))}
+                          </Select.Group>
+                        )}
+                      </Select.Content>
+                    </Select.Root>
+                    {boardSprintFilter != null && (() => {
+                      const sp = sprints.find(s => s.id === boardSprintFilter);
+                      return sp ? (
+                        <Text size="1" color={sp.status === 'active' ? 'green' : sp.status === 'completed' ? 'gray' : 'blue'}>
+                          {sp.status === 'active' ? '● Active' : sp.status === 'completed' ? '✓ Completed' : '◌ Planning'}
+                        </Text>
+                      ) : null;
+                    })()}
+                  </Flex>
+
                   {/* Search bar */}
                   <Flex align="center" gap="2" style={{ flex: 1, maxWidth: 320 }}>
                     <MagnifyingGlass size={15} style={{ color: 'var(--gray-9)', flexShrink: 0 }} />
@@ -351,6 +413,7 @@ export default function App(): React.ReactElement {
                       <Button size="1" variant="ghost" color="gray" onClick={() => setSearchQuery('')}>✕</Button>
                     )}
                   </Flex>
+
                   {isEditor && (
                     <Button size="2" title="Create new task" onClick={() => openCreateTask('todo')}>
                       + New Task
@@ -359,14 +422,22 @@ export default function App(): React.ReactElement {
                 </Flex>
                 <Box style={{ flex: 1, overflow: 'hidden' }}>
                   <KanbanBoard
-                    tasks={searchQuery
-                      ? tasks.filter(t =>
-                          t.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                          t.description?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                          t.labels?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                          t.assignee_name?.toLowerCase().includes(searchQuery.toLowerCase())
-                        )
-                      : tasks}
+                    tasks={(() => {
+                      // Apply month filter first, then search filter
+                      let filtered = boardSprintFilter != null
+                        ? tasks.filter(t => t.sprint_id === boardSprintFilter)
+                        : tasks;
+                      if (searchQuery) {
+                        const q = searchQuery.toLowerCase();
+                        filtered = filtered.filter(t =>
+                          t.title.toLowerCase().includes(q) ||
+                          t.description?.toLowerCase().includes(q) ||
+                          t.labels?.toLowerCase().includes(q) ||
+                          t.assignee_name?.toLowerCase().includes(q)
+                        );
+                      }
+                      return filtered;
+                    })()}
                     members={members}
                     isEditor={isEditor}
                     onEditTask={openEditTask}

@@ -2,10 +2,11 @@
  * KanbanBoard — drag-and-drop board with four status columns.
  * Includes quick member filter chips (like Jira) to show one person's tasks.
  * All mutations are delegated up to App via callbacks (optimistic updates live there).
+ * Month filtering is handled upstream in App — this component receives pre-filtered tasks.
  * @module components/KanbanBoard
  */
 import React, { useState } from 'react';
-import { Box, Flex, Text, Button, ScrollArea, Badge, Avatar } from '@radix-ui/themes';
+import { Box, Flex, Text, Button, ScrollArea, Badge } from '@radix-ui/themes';
 import { Plus } from '@phosphor-icons/react';
 import { TaskCard } from './TaskCard';
 import type { Task, TaskStatus, Member } from '../../shared/types';

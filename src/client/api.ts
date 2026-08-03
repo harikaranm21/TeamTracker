@@ -48,6 +48,8 @@ export const deleteMember = (id: number): Promise<void> =>
 
 // Sprints
 export const fetchSprints = (): Promise<Sprint[]> => request('/api/sprints');
+export const maintainSprints = (): Promise<{ ok: boolean; completed: number; created: boolean }> =>
+  request('/api/sprints/maintain', { method: 'POST' });
 export const createSprint = (input: CreateSprintInput): Promise<Sprint> =>
   request('/api/sprints', { method: 'POST', body: JSON.stringify(input) });
 export const updateSprint = (id: number, input: UpdateSprintInput): Promise<Sprint> =>
@@ -56,12 +58,13 @@ export const deleteSprint = (id: number): Promise<void> =>
   request(`/api/sprints/${id}`, { method: 'DELETE' });
 
 // Reports
-export const fetchDashboardStats = (): Promise<DashboardStats> => request('/api/reports/stats');
+export const fetchDashboardStats = (sprintId?: number): Promise<DashboardStats> =>
+  request(`/api/reports/stats${sprintId != null ? `?sprintId=${sprintId}` : ''}`);
 export const fetchVelocity = (): Promise<VelocityDataPoint[]> => request('/api/reports/velocity');
-export const fetchAssigneeDistribution = (): Promise<AssigneeDistribution[]> =>
-  request('/api/reports/assignee-distribution');
-export const fetchStatusDistribution = (): Promise<StatusDistribution[]> =>
-  request('/api/reports/status-distribution');
+export const fetchAssigneeDistribution = (sprintId?: number): Promise<AssigneeDistribution[]> =>
+  request(`/api/reports/assignee-distribution${sprintId != null ? `?sprintId=${sprintId}` : ''}`);
+export const fetchStatusDistribution = (sprintId?: number): Promise<StatusDistribution[]> =>
+  request(`/api/reports/status-distribution${sprintId != null ? `?sprintId=${sprintId}` : ''}`);
 
 // Auth
 export const authMe = (): Promise<AuthUser> => request('/api/auth/me');

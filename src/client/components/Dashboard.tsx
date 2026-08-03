@@ -1,14 +1,15 @@
 /**
  * Dashboard — metrics and reporting view with charts.
+ * Includes a month filter dropdown so all stats/charts reflect a single month.
  * @module components/Dashboard
  */
 import React, { useEffect, useState } from 'react';
-import { Box, Flex, Text, Card } from '@radix-ui/themes';
+import { Box, Flex, Text, Card, Select } from '@radix-ui/themes';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
   PieChart, Pie, Cell
 } from 'recharts';
-import type { DashboardStats, VelocityDataPoint, AssigneeDistribution, StatusDistribution } from '../../shared/types';
+import type { DashboardStats, VelocityDataPoint, AssigneeDistribution, StatusDistribution, Sprint } from '../../shared/types';
 import * as api from '../api';
 
 const STATUS_LABELS: Record<string, string> = {
@@ -39,26 +40,62 @@ function StatCard({ label, value, color }: StatCardProps): React.ReactElement {
 }
 
 export function Dashboard(): React.ReactElement {
+  const [sprints, setSprints] = useState<Sprint[]>([]);
+  const [selectedSprintId, setSelectedSprintId] = useState<number | null>(null);
+
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [velocity, setVelocity] = useState<VelocityDataPoint[]>([]);
   const [assigneeDist, setAssigneeDist] = useState<AssigneeDistribution[]>([]);
   const [statusDist, setStatusDist] = useState<StatusDistribution[]>([]);
   const [loading, setLoading] = useState(true);
+  const [statsLoading, setStatsLoading] = useState(false);
 
+  // Load sprints for the filter dropdown once
   useEffect(() => {
-    setLoading(true);
+    // Trigger maintenance so past months are completed and current month exists,
+    // then fetch the up-to-date sprint list and default to the active month.
+    api.maintainSprints()
+      .catch(console.error)
+      .finally(() => {
+        api.fetchSprints()
+          .then((data) => {
+            setSprints(data);
+            // Default to the active month; if none, fall back to the most recent month
+            const active = data.find((s) => s.status === 'active');
+            if (active) {
+              setSelectedSprintId(active.id);
+            } else if (data.length > 0) {
+              // Most recent by start_date
+              const latest = [...data].sort((a, b) => b.start_date.localeCompare(a.start_date))[0];
+              setSelectedSprintId(latest.id);
+            }
+          })
+          .catch(console.error);
+      });
+  }, []);
+
+  // Load velocity chart once (always all-months)
+  useEffect(() => {
+    api.fetchVelocity().then(setVelocity).catch(console.error);
+  }, []);
+
+  // Re-fetch stats/charts whenever the sprint filter changes
+  useEffect(() => {
+    const id = selectedSprintId ?? undefined;
+    setStatsLoading(true);
     Promise.all([
-      api.fetchDashboardStats(),
-      api.fetchVelocity(),
-      api.fetchAssigneeDistribution(),
-      api.fetchStatusDistribution(),
-    ]).then(([s, v, a, sd]) => {
+      api.fetchDashboardStats(id),
+      api.fetchAssigneeDistribution(id),
+      api.fetchStatusDistribution(id),
+    ]).then(([s, a, sd]) => {
       setStats(s);
-      setVelocity(v);
       setAssigneeDist(a);
       setStatusDist(sd);
-    }).catch(console.error).finally(() => setLoading(false));
-  }, []);
+    }).catch(console.error).finally(() => {
+      setStatsLoading(false);
+      setLoading(false);
+    });
+  }, [selectedSprintId]);
 
   if (loading) {
     return (
@@ -73,86 +110,165 @@ export function Dashboard(): React.ReactElement {
     count: d.count,
   }));
 
+  const selectedSprint = sprints.find((s) => s.id === selectedSprintId);
+
   return (
     <Flex direction="column" gap="5">
-      <Text size="5" weight="bold">Dashboard</Text>
+      {/* Header row with title + month filter */}
+      <Flex align="center" justify="between" gap="3" wrap="wrap">
+        <Text size="5" weight="bold">Dashboard</Text>
+
+        <Flex align="center" gap="2">
+          <Text size="2" color="gray" style={{ flexShrink: 0 }}>Month:</Text>
+          <Select.Root
+            value={selectedSprintId == null ? 'all' : String(selectedSprintId)}
+            onValueChange={(val) => setSelectedSprintId(val === 'all' ? null : Number(val))}
+          >
+            <Select.Trigger
+              placeholder="All months"
+              style={{ minWidth: 160 }}
+            />
+            <Select.Content>
+              <Select.Item value="all">All months</Select.Item>
+              {sprints.length > 0 && (
+                <>
+                  {sprints.filter((s) => s.status === 'active').length > 0 && (
+                    <Select.Group>
+                      <Select.Label>Active</Select.Label>
+                      {sprints
+                        .filter((s) => s.status === 'active')
+                        .map((s) => (
+                          <Select.Item key={s.id} value={String(s.id)}>
+                            {s.name}
+                          </Select.Item>
+                        ))}
+                    </Select.Group>
+                  )}
+                  {sprints.filter((s) => s.status === 'completed').length > 0 && (
+                    <Select.Group>
+                      <Select.Label>Completed</Select.Label>
+                      {sprints
+                        .filter((s) => s.status === 'completed')
+                        .map((s) => (
+                          <Select.Item key={s.id} value={String(s.id)}>
+                            {s.name}
+                          </Select.Item>
+                        ))}
+                    </Select.Group>
+                  )}
+                  {sprints.filter((s) => s.status === 'planning').length > 0 && (
+                    <Select.Group>
+                      <Select.Label>Planning</Select.Label>
+                      {sprints
+                        .filter((s) => s.status === 'planning')
+                        .map((s) => (
+                          <Select.Item key={s.id} value={String(s.id)}>
+                            {s.name}
+                          </Select.Item>
+                        ))}
+                    </Select.Group>
+                  )}
+                </>
+              )}
+            </Select.Content>
+          </Select.Root>
+
+          {selectedSprint && (
+            <Text size="1" color={selectedSprint.status === 'active' ? 'green' : selectedSprint.status === 'completed' ? 'gray' : 'blue'}>
+              {selectedSprint.status === 'active' ? '● Active' : selectedSprint.status === 'completed' ? '✓ Completed' : '◌ Planning'}
+            </Text>
+          )}
+        </Flex>
+      </Flex>
 
       {/* Stats row */}
       {stats && (
-        <Flex gap="3" wrap="wrap">
-          <StatCard label="Total Tasks" value={stats.totalTasks} />
-          <StatCard label="Open Tasks" value={stats.openTasks} color="var(--blue-10)" />
-          <StatCard label="In Progress" value={stats.inProgressTasks} color="var(--orange-10)" />
-          <StatCard label="Completed" value={stats.completedTasks} color="var(--green-10)" />
-          <StatCard label="Team Members" value={stats.totalMembers} />
-          <StatCard label="Active Month" value={stats.activeSprints} color="var(--purple-10)" />
-        </Flex>
+        <Box style={{ opacity: statsLoading ? 0.5 : 1, transition: 'opacity 0.2s' }}>
+          <Flex gap="3" wrap="wrap">
+            <StatCard label="Total Tasks" value={stats.totalTasks} />
+            <StatCard label="Open Tasks" value={stats.openTasks} color="var(--blue-10)" />
+            <StatCard label="In Progress" value={stats.inProgressTasks} color="var(--orange-10)" />
+            <StatCard label="Completed" value={stats.completedTasks} color="var(--green-10)" />
+            {selectedSprintId == null && (
+              <>
+                <StatCard label="Team Members" value={stats.totalMembers} />
+                <StatCard label="Active Month" value={stats.activeSprints} color="var(--purple-10)" />
+              </>
+            )}
+          </Flex>
+        </Box>
       )}
 
       {/* Charts */}
-      <Flex gap="4" wrap="wrap">
-        {/* Velocity chart */}
-        <Box style={{ flex: '2 1 400px' }}>
-          <Text size="3" weight="medium" mb="2" style={{ display: 'block' }}>
-            Monthly Velocity
-          </Text>
-          {velocity.length === 0 ? (
-            <Text size="2" color="gray">No data yet. Create months and assign tasks.</Text>
-          ) : (
-            <ResponsiveContainer width="100%" height={240}>
-              <BarChart data={velocity} margin={{ top: 4, right: 16, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--gray-a5)" />
-                <XAxis dataKey="sprint_name" tick={{ fontSize: 12 }} />
-                <YAxis tick={{ fontSize: 12 }} allowDecimals={false} />
-                <Tooltip />
-                <Legend />
-                <Bar dataKey="total" name="Total" fill="var(--gray-a8)" radius={[3, 3, 0, 0]} />
-                <Bar dataKey="completed" name="Completed" fill="#46A758" radius={[3, 3, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+      <Box style={{ opacity: statsLoading ? 0.5 : 1, transition: 'opacity 0.2s' }}>
+        <Flex gap="4" wrap="wrap">
+          {/* Velocity chart — always all-months, no filter applied */}
+          {selectedSprintId == null && (
+            <Box style={{ flex: '2 1 400px' }}>
+              <Text size="3" weight="medium" mb="2" style={{ display: 'block' }}>
+                Monthly Velocity
+              </Text>
+              {velocity.length === 0 ? (
+                <Text size="2" color="gray">No data yet. Create months and assign tasks.</Text>
+              ) : (
+                <ResponsiveContainer width="100%" height={240}>
+                  <BarChart data={velocity} margin={{ top: 4, right: 16, left: 0, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="var(--gray-a5)" />
+                    <XAxis dataKey="sprint_name" tick={{ fontSize: 12 }} />
+                    <YAxis tick={{ fontSize: 12 }} allowDecimals={false} />
+                    <Tooltip />
+                    <Legend />
+                    <Bar dataKey="total" name="Total" fill="var(--gray-a8)" radius={[3, 3, 0, 0]} />
+                    <Bar dataKey="completed" name="Completed" fill="#46A758" radius={[3, 3, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              )}
+            </Box>
           )}
-        </Box>
 
-        {/* Status distribution */}
-        <Box style={{ flex: '1 1 220px' }}>
-          <Text size="3" weight="medium" mb="2" style={{ display: 'block' }}>
-            Tasks by Status
-          </Text>
-          {statusChartData.length === 0 ? (
-            <Text size="2" color="gray">No tasks yet.</Text>
-          ) : (
-            <ResponsiveContainer width="100%" height={240}>
-              <PieChart>
-                <Pie
-                  data={statusChartData}
-                  dataKey="count"
-                  nameKey="name"
-                  cx="50%"
-                  cy="50%"
-                  outerRadius={80}
-                  label={({ name, count }) => `${name}: ${count}`}
-                  labelLine={false}
-                >
-                  {statusChartData.map((_, i) => (
-                    <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />
-                  ))}
-                </Pie>
-                <Tooltip />
-              </PieChart>
-            </ResponsiveContainer>
-          )}
-        </Box>
-      </Flex>
+          {/* Status distribution */}
+          <Box style={{ flex: '1 1 220px' }}>
+            <Text size="3" weight="medium" mb="2" style={{ display: 'block' }}>
+              Tasks by Status
+              {selectedSprint && <Text size="2" color="gray" style={{ fontWeight: 400 }}> — {selectedSprint.name}</Text>}
+            </Text>
+            {statusChartData.length === 0 ? (
+              <Text size="2" color="gray">No tasks {selectedSprint ? `in ${selectedSprint.name}` : 'yet'}.</Text>
+            ) : (
+              <ResponsiveContainer width="100%" height={240}>
+                <PieChart>
+                  <Pie
+                    data={statusChartData}
+                    dataKey="count"
+                    nameKey="name"
+                    cx="50%"
+                    cy="50%"
+                    outerRadius={80}
+                    label={({ name, count }) => `${name}: ${count}`}
+                    labelLine={false}
+                  >
+                    {statusChartData.map((_, i) => (
+                      <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />
+                    ))}
+                  </Pie>
+                  <Tooltip />
+                </PieChart>
+              </ResponsiveContainer>
+            )}
+          </Box>
+        </Flex>
+      </Box>
 
       {/* Assignee distribution */}
-      <Box>
+      <Box style={{ opacity: statsLoading ? 0.5 : 1, transition: 'opacity 0.2s' }}>
         <Text size="3" weight="medium" mb="2" style={{ display: 'block' }}>
           Work Distribution by Assignee
+          {selectedSprint && <Text size="2" color="gray" style={{ fontWeight: 400 }}> — {selectedSprint.name}</Text>}
         </Text>
         {assigneeDist.length === 0 ? (
           <Text size="2" color="gray">No members yet.</Text>
         ) : (
-          <ResponsiveContainer width="100%" height={220}>
+          <ResponsiveContainer width="100%" height={Math.max(180, assigneeDist.length * 40)}>
             <BarChart
               data={assigneeDist}
               layout="vertical"

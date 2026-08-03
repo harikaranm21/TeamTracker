@@ -15,12 +15,17 @@ import authRoutes from './routes/auth';
 import calendarRoutes from './routes/calendar';
 import adminRoutes from './routes/admin';
 import commentRoutes from './routes/comments';
+import { autoMaintainSprints } from './storage/sprints';
 
 const app = express();
 const PORT = process.env.PORT ? Number(process.env.PORT) : 3333;
 
 // Initialize DB on startup
 getDb();
+
+// Run sprint maintenance on startup, then once every 24 hours
+autoMaintainSprints();
+setInterval(autoMaintainSprints, 24 * 60 * 60 * 1000);
 
 app.use(express.json());
 app.use(cookieParser());

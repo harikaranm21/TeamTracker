@@ -1,6 +1,7 @@
 /**
  * SprintPanel — monthly work periods.
- * Status is manually set by the user: active or completed.
+ * Status is automatically derived: if end_date is in the past the sprint is displayed as
+ * completed regardless of the stored value (the server will persist this on next maintain call).
  * @module components/SprintPanel
  */
 import React, { useState } from 'react';
@@ -22,14 +23,25 @@ export interface SprintPanelProps {
 const STATUS_COLORS: Record<string, 'blue' | 'green'> = {
   active: 'blue',
   completed: 'green',
-  planning: 'blue', // treat old planning as active
 };
 
 const STATUS_LABELS: Record<string, string> = {
   active: 'Active',
   completed: 'Completed',
-  planning: 'Active',
 };
+
+/**
+ * Derives the display status from the sprint's end_date in real time.
+ * If today is past the end_date, it's completed regardless of stored status.
+ */
+function deriveDisplayStatus(sprint: Sprint): 'active' | 'completed' {
+  if (sprint.status === 'completed') return 'completed';
+  // Compare against today's date (YYYY-MM-DD) without time zone issues
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const now = new Date();
+  const todayStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  return sprint.end_date < todayStr ? 'completed' : 'active';
+}
 
 export function SprintPanel({ sprints, isEditor, onSprintsChange }: SprintPanelProps): React.ReactElement {
   const { confirm, ConfirmDialog } = useConfirm();
@@ -138,7 +150,7 @@ export function SprintPanel({ sprints, isEditor, onSprintsChange }: SprintPanelP
           <Text size="2" color="gray">No months yet. Create one to start planning.</Text>
         )}
         {sorted.map((sprint) => {
-          const displayStatus = sprint.status === 'completed' ? 'completed' : 'active';
+          const displayStatus = deriveDisplayStatus(sprint);
           return (
             <Box
               key={sprint.id}
