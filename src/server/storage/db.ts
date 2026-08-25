@@ -125,4 +125,36 @@ function initSchema(db: Database.Database): void {
     )
   `);
   db.exec(`CREATE INDEX IF NOT EXISTS idx_comments_task ON task_comments(task_id)`);
+
+  // Migration: expand users.role CHECK constraint to include 'viewer'
+  // SQLite doesn't support ALTER COLUMN, so we recreate the table if needed.
+  const userRoleInfo = db.pragma('table_info(users)') as { name: string; type: string }[];
+  const roleColExists = userRoleInfo.find(c => c.name === 'role');
+  // Check if the current constraint already allows 'viewer' by trying to find it in sqlite_master
+  const userTableDef = (db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='users'").get() as { sql: string } | undefined)?.sql ?? '';
+  if (roleColExists && !userTableDef.includes("'viewer'")) {
+    // Recreate users table with updated CHECK constraint
+    db.exec(`
+      PRAGMA foreign_keys = OFF;
+
+      CREATE TABLE IF NOT EXISTS users_new (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        username TEXT NOT NULL UNIQUE,
+        email TEXT NOT NULL UNIQUE,
+        password_hash TEXT NOT NULL,
+        role TEXT NOT NULL DEFAULT 'pending' CHECK(role IN ('pending', 'viewer', 'editor', 'admin')),
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+
+      INSERT INTO users_new (id, username, email, password_hash, role, created_at)
+        SELECT id, username, email, password_hash, role, created_at FROM users;
+
+      DROP TABLE users;
+      ALTER TABLE users_new RENAME TO users;
+
+      CREATE INDEX IF NOT EXISTS idx_users_username ON users(username);
+
+      PRAGMA foreign_keys = ON;
+    `);
+  }
 }
