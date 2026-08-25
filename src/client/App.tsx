@@ -29,8 +29,8 @@ export default function App(): React.ReactElement {
   const { user, loading: authLoading, logout } = useAuth();
   const isEditor = user?.role === 'editor' || user?.role === 'admin';
   const isAdmin = user?.role === 'admin';
+  const isViewer = user?.role === 'viewer';
 
-  const [showLogin, setShowLogin] = useState(false);
   const [activeTab, setActiveTab] = useState<NavTab>('board');
   const [searchQuery, setSearchQuery] = useState('');
   const [showChangePassword, setShowChangePassword] = useState(false);
@@ -185,22 +185,45 @@ export default function App(): React.ReactElement {
     );
   }
 
-  if (showLogin) {
-    return <LoginPage onSuccess={() => { setShowLogin(false); }} />;
+  // Not logged in → full-page login wall, no app content visible
+  if (!user) {
+    return <LoginPage onSuccess={() => { window.location.reload(); }} />;
   }
 
-  const NAV: { id: NavTab; label: string; icon: React.ReactNode; adminOnly?: boolean; authOnly?: boolean }[] = [
-    { id: 'board', label: 'Task Board', icon: <Kanban size={16} /> },
-    { id: 'dashboard', label: 'Dashboard', icon: <ChartBar size={16} /> },
-    { id: 'sprints', label: 'Months', icon: <Lightning size={16} /> },
-    { id: 'members', label: 'Team', icon: <Users size={16} /> },
-    { id: 'calendar', label: 'Calendar', icon: <CalendarBlank size={16} />, authOnly: true },
-    { id: 'admin', label: 'Users', icon: <ShieldCheck size={16} />, adminOnly: true },
+  // Pending → waiting for approval screen
+  if (user.role === 'pending') {
+    return (
+      <Flex align="center" justify="center" direction="column" gap="4" style={{ height: '100vh' }}>
+        <SquaresFour size={40} weight="fill" style={{ color: 'var(--accent-9)' }} />
+        <Text size="5" weight="bold">TeamTracker</Text>
+        <Box style={{
+          background: 'var(--orange-a3)', border: '1px solid var(--orange-a6)',
+          borderRadius: 'var(--radius-3)', padding: '16px 24px', maxWidth: 400, textAlign: 'center',
+        }}>
+          <Text size="3" style={{ color: 'var(--orange-11)' }}>
+            ⏳ Your account is pending admin approval.
+            <br /><br />
+            Ask your admin to approve you from the <strong>Users</strong> tab.
+            Once approved, refresh this page to get started.
+          </Text>
+        </Box>
+        <Button variant="soft" color="gray" onClick={handleLogout}>Sign out</Button>
+      </Flex>
+    );
+  }
+
+  const NAV: { id: NavTab; label: string; icon: React.ReactNode; adminOnly?: boolean; editorOnly?: boolean }[] = [
+    { id: 'board',     label: 'Task Board', icon: <Kanban size={16} /> },
+    { id: 'dashboard', label: 'Dashboard',  icon: <ChartBar size={16} /> },
+    { id: 'sprints',   label: 'Months',     icon: <Lightning size={16} />, editorOnly: true },
+    { id: 'members',   label: 'Team',       icon: <Users size={16} />,    editorOnly: true },
+    { id: 'calendar',  label: 'Calendar',   icon: <CalendarBlank size={16} /> },
+    { id: 'admin',     label: 'Users',      icon: <ShieldCheck size={16} />, adminOnly: true },
   ];
 
   const visibleNav = NAV.filter((item) => {
     if (item.adminOnly) return isAdmin;
-    if (item.authOnly) return !!user;
+    if (item.editorOnly) return isEditor;
     return true;
   });
 
@@ -259,77 +282,52 @@ export default function App(): React.ReactElement {
 
         <Separator size="4" my="2" />
 
-        {/* User area */}
-        {user ? (
-          <DropdownMenu.Root>
-            <DropdownMenu.Trigger>
-              <Flex
-                align="center"
-                gap="2"
-                px="2"
-                py="1"
-                style={{ borderRadius: 'var(--radius-2)', cursor: 'pointer' }}
-                role="button"
-                aria-label="User menu"
-              >
-                <Avatar
-                  size="1"
-                  fallback={user.username[0].toUpperCase()}
-                  color="accent"
-                  radius="full"
-                />
-                <Box style={{ flex: 1, minWidth: 0 }}>
-                  <Text size="2" weight="medium" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'block' }}>
-                    {user.username}
-                  </Text>
-                  <Badge size="1" color={isAdmin ? 'purple' : 'blue'} variant="soft">
-                    {user.role}
-                  </Badge>
-                </Box>
-              </Flex>
-            </DropdownMenu.Trigger>
-            <DropdownMenu.Content>
-              <DropdownMenu.Item disabled>
-                <UserCircle size={14} />
-                {user.email}
-              </DropdownMenu.Item>
-              <DropdownMenu.Separator />
-              <DropdownMenu.Item onClick={() => setShowChangePassword(true)}>
-                <Key size={14} />
-                Change Password
-              </DropdownMenu.Item>
-              <DropdownMenu.Separator />
-              <DropdownMenu.Item color="red" onClick={handleLogout}>
-                <SignOut size={14} />
-                Sign out
-              </DropdownMenu.Item>
-            </DropdownMenu.Content>
-          </DropdownMenu.Root>
-        ) : (
-          <Button
-            size="2"
-            variant="soft"
-            title="Sign in to edit"
-            onClick={() => setShowLogin(true)}
-            style={{ width: '100%' }}
-          >
-            Sign in
-          </Button>
-        )}
+        {/* User area — always shown since unauthenticated users never reach here */}
+        <DropdownMenu.Root>
+          <DropdownMenu.Trigger>
+            <Flex
+              align="center"
+              gap="2"
+              px="2"
+              py="1"
+              style={{ borderRadius: 'var(--radius-2)', cursor: 'pointer' }}
+              role="button"
+              aria-label="User menu"
+            >
+              <Avatar
+                size="1"
+                fallback={user.username[0].toUpperCase()}
+                color="accent"
+                radius="full"
+              />
+              <Box style={{ flex: 1, minWidth: 0 }}>
+                <Text size="2" weight="medium" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'block' }}>
+                  {user.username}
+                </Text>
+                <Badge size="1" color={isAdmin ? 'purple' : isViewer ? 'gray' : 'blue'} variant="soft">
+                  {user.role}
+                </Badge>
+              </Box>
+            </Flex>
+          </DropdownMenu.Trigger>
+          <DropdownMenu.Content>
+            <DropdownMenu.Item disabled>
+              <UserCircle size={14} />
+              {user.email}
+            </DropdownMenu.Item>
+            <DropdownMenu.Separator />
+            <DropdownMenu.Item onClick={() => setShowChangePassword(true)}>
+              <Key size={14} />
+              Change Password
+            </DropdownMenu.Item>
+            <DropdownMenu.Separator />
+            <DropdownMenu.Item color="red" onClick={handleLogout}>
+              <SignOut size={14} />
+              Sign out
+            </DropdownMenu.Item>
+          </DropdownMenu.Content>
+        </DropdownMenu.Root>
       </Box>
-
-      {/* Pending user banner */}
-      {user?.role === 'pending' && (
-        <Box style={{
-          background: 'var(--orange-a3)', borderBottom: '1px solid var(--orange-a6)',
-          padding: '8px 16px', flexShrink: 0,
-        }}>
-          <Text size="2" style={{ color: 'var(--orange-11)' }}>
-            ⏳ Your account is pending admin approval. You can view everything but cannot edit until approved.
-            Ask your admin to approve you from the <strong>Users</strong> tab.
-          </Text>
-        </Box>
-      )}
 
       {/* Main content */}
       <Box
@@ -413,9 +411,18 @@ export default function App(): React.ReactElement {
                           t.assignee_name?.toLowerCase().includes(q)
                         );
                       }
+                      // Viewers cannot see other members' names — strip assignee info
+                      if (isViewer) {
+                        filtered = filtered.map(t => ({
+                          ...t,
+                          assignee_name: undefined,
+                          assignee_color: undefined,
+                          assignee_id: null,
+                        }));
+                      }
                       return filtered;
                     })()}
-                    members={members}
+                    members={isViewer ? [] : members}
                     isEditor={isEditor}
                     onEditTask={openEditTask}
                     onDeleteTask={handleDeleteTask}

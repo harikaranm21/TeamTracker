@@ -8,12 +8,21 @@ export type TaskPriority = 'high' | 'medium' | 'low';
 
 // ── Auth types ────────────────────────────────────────────────────────────────
 
+/**
+ * User roles:
+ *  pending — registered but not yet approved; cannot log in
+ *  viewer  — approved read-only member; sees board/dashboard/calendar but NOT the members list
+ *  editor  — full create/edit/delete on tasks, months, members
+ *  admin   — everything + user management
+ */
+export type UserRole = 'pending' | 'viewer' | 'editor' | 'admin';
+
 export interface User {
   id: number;
   username: string;
   email: string;
   password_hash: string;
-  role: 'pending' | 'editor' | 'admin';
+  role: UserRole;
   created_at: string;
 }
 
@@ -26,14 +35,14 @@ export interface CreateUserInput {
 export interface JwtPayload {
   id: number;
   username: string;
-  role: 'pending' | 'editor' | 'admin';
+  role: UserRole;
 }
 
 export interface AuthUser {
   id: number;
   username: string;
   email: string;
-  role: 'pending' | 'editor' | 'admin';
+  role: UserRole;
 }
 
 // ── Calendar types ────────────────────────────────────────────────────────────

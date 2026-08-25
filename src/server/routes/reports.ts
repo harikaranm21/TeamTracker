@@ -1,10 +1,12 @@
 /**
  * Reporting/metrics API routes for TeamTracker dashboard.
- * All endpoints accept an optional ?sprintId= query param to scope results to a single month.
+ * All endpoints require authentication (viewer+ can see stats).
+ * Accept optional ?sprintId= to scope results to a single month.
  * @module server/routes/reports
  */
 import { Router } from 'express';
 import * as ReportStore from '../storage/reports';
+import { requireAuth } from '../middleware/auth';
 
 const router = Router();
 
@@ -14,21 +16,21 @@ function parseSprintId(value: unknown): number | undefined {
   return isNaN(n) ? undefined : n;
 }
 
-router.get('/stats', (req, res) => {
+router.get('/stats', requireAuth, (req, res) => {
   const sprintId = parseSprintId(req.query.sprintId);
   res.json(ReportStore.getDashboardStats(sprintId));
 });
 
-router.get('/velocity', (_req, res) => {
+router.get('/velocity', requireAuth, (_req, res) => {
   res.json(ReportStore.getVelocityData());
 });
 
-router.get('/assignee-distribution', (req, res) => {
+router.get('/assignee-distribution', requireAuth, (req, res) => {
   const sprintId = parseSprintId(req.query.sprintId);
   res.json(ReportStore.getAssigneeDistribution(sprintId));
 });
 
-router.get('/status-distribution', (req, res) => {
+router.get('/status-distribution', requireAuth, (req, res) => {
   const sprintId = parseSprintId(req.query.sprintId);
   res.json(ReportStore.getStatusDistribution(sprintId));
 });

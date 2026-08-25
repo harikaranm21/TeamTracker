@@ -10,13 +10,13 @@ import {
 import { Trash, CheckCircle, Key } from '@phosphor-icons/react';
 import { DataCleanup } from './DataCleanup';
 import * as api from '../api';
-import * as api from '../api';
 import type { AuthUser } from '../../shared/types';
 
 const ROLE_COLORS: Record<string, 'orange' | 'blue' | 'purple' | 'gray'> = {
   pending: 'orange',
-  editor: 'blue',
-  admin: 'purple',
+  viewer:  'gray',
+  editor:  'blue',
+  admin:   'purple',
 };
 
 export function AdminPanel(): React.ReactElement {
@@ -118,8 +118,8 @@ export function AdminPanel(): React.ReactElement {
                     </Flex>
                     <Flex align="center" gap="2" style={{ flexShrink: 0 }}>
                       {user.role === 'pending' && (
-                        <Button size="1" color="green" variant="soft" title="Approve as editor"
-                          onClick={() => handleRoleChange(user.id, 'editor')}>
+                        <Button size="1" color="green" variant="soft" title="Approve as viewer"
+                          onClick={() => handleRoleChange(user.id, 'viewer')}>
                           <CheckCircle size={13} /> Approve
                         </Button>
                       )}
@@ -127,6 +127,7 @@ export function AdminPanel(): React.ReactElement {
                         <Select.Trigger size="1" style={{ minWidth: 90 }} />
                         <Select.Content>
                           <Select.Item value="pending">Pending</Select.Item>
+                          <Select.Item value="viewer">Viewer</Select.Item>
                           <Select.Item value="editor">Editor</Select.Item>
                           <Select.Item value="admin">Admin</Select.Item>
                         </Select.Content>
