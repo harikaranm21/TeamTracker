@@ -1,0 +1,73 @@
+:root {
+  --tt-canvas: #f4f7fb;
+  --tt-sidebar: #eef3f9;
+  --tt-sidebar-border: #d9e2ee;
+  --tt-column: #e9eff7;
+  --tt-column-border: #dbe4ef;
+  --tt-card: #ffffff;
+  --tt-card-border: #dce5f0;
+  --tt-card-shadow: 0 6px 18px rgba(31, 52, 79, 0.08);
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--tt-canvas);
+}
+
+.tt-shell {
+  background: var(--tt-canvas);
+}
+
+.tt-sidebar {
+  background: var(--tt-sidebar) !important;
+  border-color: var(--tt-sidebar-border) !important;
+}
+
+.tt-main {
+  background:
+    radial-gradient(circle at 92% 0%, rgba(83, 132, 190, 0.09), transparent 28%),
+    var(--tt-canvas);
+}
+
+.tt-board {
+  background: rgba(255, 255, 255, 0.42);
+  border: 1px solid rgba(217, 226, 238, 0.9);
+  border-radius: 14px;
+  padding: 14px;
+}
+
+.tt-board-column {
+  background: var(--tt-column);
+  border: 1px solid var(--tt-column-border);
+  border-radius: 12px;
+  padding: 8px;
+}
+
+.tt-board-column > [data-radix-scroll-area-viewport] {
+  scrollbar-color: #b8c8da transparent;
+}
+
+.tt-task-card {
+  background: var(--tt-card) !important;
+  border-color: var(--tt-card-border) !important;
+  box-shadow: var(--tt-card-shadow) !important;
+  transition: transform 140ms ease, box-shadow 140ms ease, border-color 140ms ease;
+}
+
+.tt-task-card:hover {
+  border-color: #a9bfd8 !important;
+  box-shadow: 0 10px 24px rgba(31, 52, 79, 0.13) !important;
+  transform: translateY(-1px);
+}
+
+@media (max-width: 720px) {
+  .tt-board {
+    padding: 8px;
+  }
+}

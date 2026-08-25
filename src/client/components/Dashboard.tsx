@@ -95,8 +95,11 @@ export function Dashboard(): React.ReactElement {
     maintenance.catch(console.error).finally(() => {
       Promise.all([
         api.fetchSprints(),
-        user?.role === "admin" ? api.fetchTeams() : Promise.resolve([] as Team[]),
-      ]).then(([sprintData, teamData]) => {
+        user?.role === "admin"
+          ? api.fetchTeams()
+          : Promise.resolve([] as Team[]),
+      ])
+        .then(([sprintData, teamData]) => {
           setSprints(sprintData);
           setTeams(teamData);
           setSelectedTeamId(null);
@@ -120,14 +123,20 @@ export function Dashboard(): React.ReactElement {
 
   // Load velocity chart once (always all-months)
   useEffect(() => {
-    api.fetchVelocity(user?.role === "admin" ? selectedTeamId ?? undefined : undefined).then(setVelocity).catch(console.error);
+    api
+      .fetchVelocity(
+        user?.role === "admin" ? (selectedTeamId ?? undefined) : undefined,
+      )
+      .then(setVelocity)
+      .catch(console.error);
   }, [user, selectedTeamId]);
 
   // Re-fetch stats/charts whenever the sprint filter changes
   useEffect(() => {
     if (!filtersLoaded) return;
     const id = selectedSprintId ?? undefined;
-    const teamId = user?.role === "admin" ? selectedTeamId ?? undefined : undefined;
+    const teamId =
+      user?.role === "admin" ? (selectedTeamId ?? undefined) : undefined;
     setStatsLoading(true);
     Promise.all([
       api.fetchDashboardStats(id, teamId),
@@ -172,17 +181,28 @@ export function Dashboard(): React.ReactElement {
         <Flex align="center" gap="2" wrap="wrap">
           {user?.role === "admin" && (
             <>
-              <Text size="2" color="gray" style={{ flexShrink: 0 }}>Team:</Text>
+              <Text size="2" color="gray" style={{ flexShrink: 0 }}>
+                Team:
+              </Text>
               <Select.Root
                 value={selectedTeamId == null ? "all" : String(selectedTeamId)}
-                onValueChange={(val) => setSelectedTeamId(val === "all" ? null : Number(val))}
+                onValueChange={(val) =>
+                  setSelectedTeamId(val === "all" ? null : Number(val))
+                }
               >
-                <Select.Trigger placeholder="All teams" style={{ minWidth: 160 }} />
+                <Select.Trigger
+                  placeholder="All teams"
+                  style={{ minWidth: 160 }}
+                />
                 <Select.Content>
                   <Select.Item value="all">All teams</Select.Item>
-                  {[...teams].sort((a, b) => a.name.localeCompare(b.name)).map((team) => (
-                    <Select.Item key={team.id} value={String(team.id)}>{team.name}</Select.Item>
-                  ))}
+                  {[...teams]
+                    .sort((a, b) => a.name.localeCompare(b.name))
+                    .map((team) => (
+                      <Select.Item key={team.id} value={String(team.id)}>
+                        {team.name}
+                      </Select.Item>
+                    ))}
                 </Select.Content>
               </Select.Root>
             </>

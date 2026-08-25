@@ -146,6 +146,7 @@ export function KanbanBoard({
           return (
             <Box
               key={col.status}
+              className="tt-board-column"
               style={{
                 minWidth: 260,
                 width: 280,

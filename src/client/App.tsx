@@ -340,7 +340,7 @@ export default function App(): React.ReactElement {
       : members;
 
   return (
-    <Flex style={{ height: "100vh", overflow: "hidden" }}>
+    <Flex className="tt-shell" style={{ height: "100vh", overflow: "hidden" }}>
       {/* Styled confirm dialog (portal-rendered) */}
       {ConfirmDialog}
 
@@ -356,6 +356,7 @@ export default function App(): React.ReactElement {
           padding: "16px 8px",
           gap: 4,
         }}
+        className="tt-sidebar"
       >
         <Flex align="center" gap="2" px="2" mb="3">
           <SquaresFour
@@ -386,17 +387,6 @@ export default function App(): React.ReactElement {
         ))}
 
         <Box style={{ flex: 1 }} />
-
-        {canManageTasks && activeTab === "board" && (
-          <Button
-            size="2"
-            title="Create new task"
-            onClick={() => openCreateTask("todo")}
-            style={{ width: "100%" }}
-          >
-            + New Task
-          </Button>
-        )}
 
         <Separator size="4" my="2" />
 
@@ -462,6 +452,7 @@ export default function App(): React.ReactElement {
 
       {/* Main content */}
       <Box
+        className="tt-main"
         style={{
           flex: 1,
           overflow: "auto",
@@ -478,6 +469,7 @@ export default function App(): React.ReactElement {
           <>
             {activeTab === "board" && (
               <Box
+                className="tt-board"
                 style={{
                   flex: 1,
                   display: "flex",

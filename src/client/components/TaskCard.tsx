@@ -40,6 +40,7 @@ export function TaskCard({
 
   return (
     <Box
+      className="tt-task-card"
       draggable={isEditor}
       onDragStart={(e) => onDragStart(e, task.id)}
       style={{
@@ -59,8 +60,7 @@ export function TaskCard({
           </Text>
           {isEditor && (
             <Flex gap="1" style={{ flexShrink: 0 }}>
-              {canDelete && (
-                <IconButton
+              <IconButton
                   size="1"
                   variant="ghost"
                   color="gray"
@@ -69,9 +69,8 @@ export function TaskCard({
                   onClick={() => onEdit(task)}
                 >
                   <PencilSimple size={13} />
-                </IconButton>
-              )}
-              <IconButton
+              </IconButton>
+              {canDelete && <IconButton
                 size="1"
                 variant="ghost"
                 color="red"
@@ -80,7 +79,7 @@ export function TaskCard({
                 onClick={() => onDelete(task.id)}
               >
                 <Trash size={13} />
-              </IconButton>
+              </IconButton>}
             </Flex>
           )}
         </Flex>
