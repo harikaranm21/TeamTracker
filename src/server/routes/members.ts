@@ -12,8 +12,8 @@ import type { CreateMemberInput } from '../../shared/types';
 const router = Router();
 
 // All active users can view the members in their visible team scope.
-router.get('/', requireAuth, (_req, res) => {
-  res.json(MemberStore.getAllMembers());
+router.get('/', requireAuth, (req, res) => {
+  res.json(MemberStore.getMembersForUser(req.user!.id, req.user!.role));
 });
 
 router.post('/', requireEditor, (req, res) => {

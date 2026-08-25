@@ -33,13 +33,13 @@ Standalone team work tracking and reporting web app.
 
 ## Roles
 
-| Role | Can do |
-|------|--------|
-| (unauthenticated) | No access until signing in |
-| `pending` | Logged in but not yet approved |
-| `viewer` | See only own tasks; create/edit/move own tasks; view shared months, team, dashboard, and personal calendar |
-| `editor` | See own team tasks; create/edit/move tasks within that team; manage months and members |
-| `admin` | All teams and tasks + user approval, team assignment, and team management |
+| Role              | Can do                                                                                                     |
+| ----------------- | ---------------------------------------------------------------------------------------------------------- |
+| (unauthenticated) | No access until signing in                                                                                 |
+| `pending`         | Logged in but not yet approved                                                                             |
+| `viewer`          | See only own tasks; create/edit/move own tasks; view shared months, team, dashboard, and personal calendar |
+| `editor`          | See own team tasks; create/edit/move tasks within that team; manage months and members                     |
+| `admin`           | All teams and tasks + user approval, team assignment, and team management                                  |
 
 The **first user to register** is automatically made admin. All subsequent registrations start as `pending` and need admin approval.
 

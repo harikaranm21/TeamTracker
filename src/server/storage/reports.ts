@@ -16,8 +16,15 @@ function taskScope(userId: number, role: string, alias = 't'): { sql: string; pa
   const ownMember = `(SELECT m.id FROM members m JOIN users u ON u.email = m.email WHERE u.id = ?)`;
   if (role === 'viewer') return { sql: `${alias}.assignee_id = ${ownMember}`, params: [userId] };
   return {
-    sql: `(${alias}.team_id = (SELECT team_id FROM users WHERE id = ?) OR ${alias}.assignee_id = ${ownMember})`,
-    params: [userId, userId],
+    sql: `(
+      ${alias}.team_id = (SELECT team_id FROM users WHERE id = ?)
+      OR (${alias}.team_id IS NULL AND ${alias}.assignee_id IN (
+        SELECT m.id FROM members m
+        WHERE m.team_id = (SELECT team_id FROM users WHERE id = ?)
+      ))
+      OR ${alias}.assignee_id = ${ownMember}
+    )`,
+    params: [userId, userId, userId],
   };
 }
 

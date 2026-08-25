@@ -24,6 +24,16 @@ export function getMemberByEmail(email: string): Member | undefined {
   return getDb().prepare('SELECT * FROM members WHERE email = ?').get(email) as Member | undefined;
 }
 
+export function getMembersForUser(userId: number, role: string): Member[] {
+  if (role === 'admin') return getAllMembers();
+  return getDb().prepare(`
+    SELECT m.* FROM members m
+    WHERE m.team_id = (SELECT team_id FROM users WHERE id = ?)
+       OR m.email = (SELECT email FROM users WHERE id = ?)
+    ORDER BY m.name ASC
+  `).all(userId, userId) as Member[];
+}
+
 export function createMember(input: CreateMemberInput): Member {
   const db = getDb();
   const count = (db.prepare('SELECT COUNT(*) as c FROM members').get() as { c: number }).c;

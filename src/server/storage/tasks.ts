@@ -20,8 +20,15 @@ function visibilityWhere(userId: number, role: string): { clause: string; params
   const ownMember = '(SELECT m.id FROM members m JOIN users u ON u.email = m.email WHERE u.id = ?)';
   if (role === 'viewer') return { clause: `WHERE t.assignee_id = ${ownMember}`, params: [userId] };
   return {
-    clause: `WHERE (t.team_id = (SELECT team_id FROM users WHERE id = ?) OR t.assignee_id = ${ownMember})`,
-    params: [userId, userId],
+    clause: `WHERE (
+      t.team_id = (SELECT team_id FROM users WHERE id = ?)
+      OR (t.team_id IS NULL AND t.assignee_id IN (
+        SELECT m.id FROM members m
+        WHERE m.team_id = (SELECT team_id FROM users WHERE id = ?)
+      ))
+      OR t.assignee_id = ${ownMember}
+    )`,
+    params: [userId, userId, userId],
   };
 }
 

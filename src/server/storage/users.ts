@@ -62,7 +62,14 @@ export function updateUserTeam(id: number, teamId: number | null): Omit<User, 'p
   const db = getDb();
   db.prepare('UPDATE users SET team_id = ? WHERE id = ?').run(teamId, id);
   const user = getUserSafe(id);
-  if (user) db.prepare('UPDATE members SET team_id = ? WHERE email = ?').run(teamId, user.email);
+  if (user) {
+    db.prepare('UPDATE members SET team_id = ? WHERE email = ?').run(teamId, user.email);
+    db.prepare(`
+      UPDATE tasks SET team_id = ?, updated_at = datetime('now')
+      WHERE assignee_id = (SELECT id FROM members WHERE email = ?)
+        AND (team_id IS NULL OR team_id = ?)
+    `).run(teamId, user.email, teamId);
+  }
   return user;
 }
 
