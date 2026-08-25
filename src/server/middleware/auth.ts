@@ -52,9 +52,8 @@ export function requireAuth(req: Request, res: Response, next: NextFunction): vo
 }
 
 /**
- * Requires editor or admin role.
- * Viewers can read data but cannot write — use this on all write endpoints
- * where requireAuth alone is not restrictive enough.
+ * Requires editor or admin role. Use this for administrative writes;
+ * viewer task writes are authorized separately in the task routes.
  */
 export function requireEditor(req: Request, res: Response, next: NextFunction): void {
   if (!req.user) {

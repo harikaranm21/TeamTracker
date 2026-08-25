@@ -82,7 +82,7 @@ router.post('/login', (req, res) => {
     } catch { /* ignore duplicate */ }
   }
 
-  res.json({ user: { id: user.id, username: user.username, email: user.email, role: user.role }, token });
+  res.json({ user: { id: user.id, username: user.username, email: user.email, role: user.role, team_id: user.team_id }, token });
 });
 
 // POST /api/auth/logout
@@ -95,7 +95,7 @@ router.post('/logout', (_req, res) => {
 router.get('/me', requireAuth, (req, res) => {
   const user = UserStore.getUserById(req.user!.id);
   if (!user) return res.status(404).json({ error: 'User not found' });
-  res.json({ id: user.id, username: user.username, email: user.email, role: user.role });
+  res.json({ id: user.id, username: user.username, email: user.email, role: user.role, team_id: user.team_id });
 });
 
 // ── Admin routes ──────────────────────────────────────────────────────────────
@@ -124,6 +124,15 @@ router.patch('/users/:id/role', requireAdmin, (req, res) => {
   }
 
   const user = UserStore.updateUserRole(Number(req.params.id), role as 'pending' | 'viewer' | 'editor' | 'admin');
+  if (!user) return res.status(404).json({ error: 'User not found' });
+  res.json(user);
+});
+
+// PATCH /api/auth/users/:id/team (admin only)
+router.patch('/users/:id/team', requireAdmin, (req, res) => {
+  const teamId = req.body?.team_id == null || req.body.team_id === '' ? null : Number(req.body.team_id);
+  if (teamId !== null && !Number.isInteger(teamId)) return res.status(400).json({ error: 'Invalid team' });
+  const user = UserStore.updateUserTeam(Number(req.params.id), teamId);
   if (!user) return res.status(404).json({ error: 'User not found' });
   res.json(user);
 });

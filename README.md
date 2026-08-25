@@ -29,18 +29,21 @@ Standalone team work tracking and reporting web app.
 - **Team members** — add/remove team members with auto-assigned avatar colors
 - **Dashboard** — velocity chart, tasks-by-status pie chart, work distribution by assignee, summary stats
 - **Auth** — register/login with username + password, first user becomes admin automatically
-- **Access control** — public read-only view; editors/admins can write; admins manage user approvals
+- **Access control** — authenticated users have scoped task access; admins manage users and teams
 
 ## Roles
 
 | Role | Can do |
 |------|--------|
-| (unauthenticated) | View board, dashboard, sprints, members |
+| (unauthenticated) | No access until signing in |
 | `pending` | Logged in but not yet approved |
-| `editor` | Full create/edit/delete on tasks, sprints, members |
-| `admin` | Everything editors can do + manage users (approve, change roles, delete) |
+| `viewer` | See only own tasks; create/edit/move own tasks; view shared months, team, dashboard, and personal calendar |
+| `editor` | See own team tasks; create/edit/move tasks within that team; manage months and members |
+| `admin` | All teams and tasks + user approval, team assignment, and team management |
 
 The **first user to register** is automatically made admin. All subsequent registrations start as `pending` and need admin approval.
+
+Admins create teams and assign approved users from the Users panel. Months are shared across teams. Existing tasks remain unassigned during migration; admins can assign them to teams later. Viewers are always limited to tasks assigned to themselves, while editors see their assigned team's tasks.
 
 ## Setup
 

@@ -30,6 +30,7 @@ export default function App(): React.ReactElement {
   const isEditor = user?.role === 'editor' || user?.role === 'admin';
   const isAdmin = user?.role === 'admin';
   const isViewer = user?.role === 'viewer';
+  const canManageTasks = isEditor || isViewer;
 
   const [activeTab, setActiveTab] = useState<NavTab>('board');
   const [searchQuery, setSearchQuery] = useState('');
@@ -80,13 +81,14 @@ export default function App(): React.ReactElement {
     // 2. Run one-time August 2026 recovery (idempotent — safe on every load)
     // 3. Load all data so the client sees the fully recovered state
     setLoading(true);
-    api.maintainSprints()
+    const maintenance = isEditor ? api.maintainSprints() : Promise.resolve();
+    maintenance
       .catch(console.error)
-      .then(() => api.recoverAugust2026().catch(console.error))
+      .then(() => isAdmin ? api.recoverAugust2026().catch(console.error) : undefined)
       .finally(() => {
         Promise.all([loadTasks(), loadMembers(), loadSprints()]).finally(() => setLoading(false));
       });
-  }, [loadTasks, loadMembers, loadSprints]);
+  }, [isAdmin, isEditor, loadTasks, loadMembers, loadSprints]);
 
   // ── Task mutations (optimistic) ───────────────────────────────────────────
 
@@ -215,8 +217,8 @@ export default function App(): React.ReactElement {
   const NAV: { id: NavTab; label: string; icon: React.ReactNode; adminOnly?: boolean; editorOnly?: boolean }[] = [
     { id: 'board',     label: 'Task Board', icon: <Kanban size={16} /> },
     { id: 'dashboard', label: 'Dashboard',  icon: <ChartBar size={16} /> },
-    { id: 'sprints',   label: 'Months',     icon: <Lightning size={16} />, editorOnly: true },
-    { id: 'members',   label: 'Team',       icon: <Users size={16} />,    editorOnly: true },
+    { id: 'sprints',   label: 'Months',     icon: <Lightning size={16} /> },
+    { id: 'members',   label: 'Team',       icon: <Users size={16} /> },
     { id: 'calendar',  label: 'Calendar',   icon: <CalendarBlank size={16} /> },
     { id: 'admin',     label: 'Users',      icon: <ShieldCheck size={16} />, adminOnly: true },
   ];
@@ -269,7 +271,7 @@ export default function App(): React.ReactElement {
 
         <Box style={{ flex: 1 }} />
 
-        {isEditor && activeTab === 'board' && (
+        {canManageTasks && activeTab === 'board' && (
           <Button
             size="2"
             title="Create new task"
@@ -389,7 +391,7 @@ export default function App(): React.ReactElement {
                     )}
                   </Flex>
 
-                  {isEditor && (
+                  {canManageTasks && (
                     <Button size="2" title="Create new task" onClick={() => openCreateTask('todo')}>
                       + New Task
                     </Button>
@@ -411,19 +413,11 @@ export default function App(): React.ReactElement {
                           t.assignee_name?.toLowerCase().includes(q)
                         );
                       }
-                      // Viewers cannot see other members' names — strip assignee info
-                      if (isViewer) {
-                        filtered = filtered.map(t => ({
-                          ...t,
-                          assignee_name: undefined,
-                          assignee_color: undefined,
-                          assignee_id: null,
-                        }));
-                      }
                       return filtered;
                     })()}
-                    members={isViewer ? [] : members}
-                    isEditor={isEditor}
+                    members={members}
+                    isEditor={canManageTasks}
+                    canDelete={isEditor}
                     onEditTask={openEditTask}
                     onDeleteTask={handleDeleteTask}
                     onMoveTask={handleMoveTask}
@@ -458,13 +452,15 @@ export default function App(): React.ReactElement {
         )}
       </Box>
 
-      {isEditor && (
+      {canManageTasks && (
         <TaskDialog
           open={taskDialogOpen}
           task={editingTask}
           defaultStatus={defaultStatus}
           members={members}
           sprints={sprints}
+          currentUser={user}
+          viewerMode={isViewer}
           onSave={handleSaveTask}
           onClose={() => setTaskDialogOpen(false)}
         />

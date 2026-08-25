@@ -18,21 +18,21 @@ function parseSprintId(value: unknown): number | undefined {
 
 router.get('/stats', requireAuth, (req, res) => {
   const sprintId = parseSprintId(req.query.sprintId);
-  res.json(ReportStore.getDashboardStats(sprintId));
+  res.json(ReportStore.getDashboardStats(req.user!.id, req.user!.role, sprintId));
 });
 
-router.get('/velocity', requireAuth, (_req, res) => {
-  res.json(ReportStore.getVelocityData());
+router.get('/velocity', requireAuth, (req, res) => {
+  res.json(ReportStore.getVelocityData(req.user!.id, req.user!.role));
 });
 
 router.get('/assignee-distribution', requireAuth, (req, res) => {
   const sprintId = parseSprintId(req.query.sprintId);
-  res.json(ReportStore.getAssigneeDistribution(sprintId));
+  res.json(ReportStore.getAssigneeDistribution(req.user!.id, req.user!.role, sprintId));
 });
 
 router.get('/status-distribution', requireAuth, (req, res) => {
   const sprintId = parseSprintId(req.query.sprintId);
-  res.json(ReportStore.getStatusDistribution(sprintId));
+  res.json(ReportStore.getStatusDistribution(req.user!.id, req.user!.role, sprintId));
 });
 
 export default router;

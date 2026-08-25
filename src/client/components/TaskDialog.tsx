@@ -7,7 +7,7 @@ import {
   Dialog, Flex, Button, TextField, TextArea,
   Select, Text, Box
 } from '@radix-ui/themes';
-import type { Task, Member, Sprint, TaskStatus, TaskPriority, CreateTaskInput } from '../../shared/types';
+import type { Task, Member, Sprint, TaskStatus, TaskPriority, CreateTaskInput, AuthUser } from '../../shared/types';
 import { formatDueDate, isDueOverdue, isDueSoon } from '../utils/date';
 import { TaskComments } from './TaskComments';
 
@@ -20,12 +20,14 @@ export interface TaskDialogProps {
   defaultStatus?: TaskStatus;
   members: Member[];
   sprints: Sprint[];
+  currentUser: AuthUser;
+  viewerMode?: boolean;
   onSave: (input: CreateTaskInput) => Promise<void>;
   onClose: () => void;
 }
 
 export function TaskDialog({
-  open, task, defaultStatus, members, sprints, onSave, onClose
+  open, task, defaultStatus, members, sprints, currentUser, viewerMode = false, onSave, onClose
 }: TaskDialogProps): React.ReactElement {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -44,7 +46,9 @@ export function TaskDialog({
       setDescription(task?.description ?? '');
       setStatus(task?.status ?? defaultStatus ?? 'todo');
       setPriority(task?.priority ?? 'medium');
-      setAssigneeId(task?.assignee_id ? String(task.assignee_id) : 'none');
+      setAssigneeId(viewerMode
+        ? String(members.find(m => m.email === currentUser.email)?.id ?? '')
+        : task?.assignee_id ? String(task.assignee_id) : 'none');
       setSprintId(task?.sprint_id ? String(task.sprint_id) : 'none');
       setLabels(task?.labels ?? '');
       setDueDate(task?.due_date ?? '');
@@ -61,7 +65,9 @@ export function TaskDialog({
         description,
         status,
         priority,
-        assignee_id: assigneeId === 'none' ? null : Number(assigneeId),
+        assignee_id: viewerMode
+          ? members.find(m => m.email === currentUser.email)?.id ?? null
+          : assigneeId === 'none' ? null : Number(assigneeId),
         sprint_id: sprintId === 'none' ? null : Number(sprintId),
         labels,
         due_date: dueDate || null,
@@ -136,11 +142,11 @@ export function TaskDialog({
           <Flex gap="3">
             <Box style={{ flex: 1 }}>
               <Text as="label" size="2" weight="medium">Assignee</Text>
-              <Select.Root value={assigneeId} onValueChange={setAssigneeId}>
+              <Select.Root value={assigneeId || 'none'} onValueChange={setAssigneeId} disabled={viewerMode}>
                 <Select.Trigger mt="1" style={{ width: '100%' }} />
                 <Select.Content>
                   <Select.Item value="none">Unassigned</Select.Item>
-                  {members.map((m) => (
+                  {members.filter(m => !viewerMode || m.email === currentUser.email).map((m) => (
                     <Select.Item key={m.id} value={String(m.id)}>{m.name}</Select.Item>
                   ))}
                 </Select.Content>

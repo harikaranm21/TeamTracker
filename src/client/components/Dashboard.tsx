@@ -11,6 +11,7 @@ import {
 } from 'recharts';
 import type { DashboardStats, VelocityDataPoint, AssigneeDistribution, StatusDistribution, Sprint } from '../../shared/types';
 import * as api from '../api';
+import { useAuth } from '../hooks/useAuth';
 
 const STATUS_LABELS: Record<string, string> = {
   todo: 'To Do',
@@ -40,6 +41,7 @@ function StatCard({ label, value, color }: StatCardProps): React.ReactElement {
 }
 
 export function Dashboard(): React.ReactElement {
+  const { user } = useAuth();
   const [sprints, setSprints] = useState<Sprint[]>([]);
   const [selectedSprintId, setSelectedSprintId] = useState<number | null>(null);
 
@@ -54,7 +56,10 @@ export function Dashboard(): React.ReactElement {
   useEffect(() => {
     // Trigger maintenance so past months are completed and current month exists,
     // then fetch the up-to-date sprint list and default to the active month.
-    api.maintainSprints()
+    const maintenance = user?.role === 'editor' || user?.role === 'admin'
+      ? api.maintainSprints()
+      : Promise.resolve();
+    maintenance
       .catch(console.error)
       .finally(() => {
         api.fetchSprints()
@@ -72,7 +77,7 @@ export function Dashboard(): React.ReactElement {
           })
           .catch(console.error);
       });
-  }, []);
+  }, [user]);
 
   // Load velocity chart once (always all-months)
   useEffect(() => {

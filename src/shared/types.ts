@@ -11,8 +11,8 @@ export type TaskPriority = 'high' | 'medium' | 'low';
 /**
  * User roles:
  *  pending — registered but not yet approved; cannot log in
- *  viewer  — approved read-only member; sees board/dashboard/calendar but NOT the members list
- *  editor  — full create/edit/delete on tasks, months, members
+ *  viewer  — approved personal workspace member; manages only own tasks
+ *  editor  — manages tasks for the assigned team plus months and members
  *  admin   — everything + user management
  */
 export type UserRole = 'pending' | 'viewer' | 'editor' | 'admin';
@@ -23,6 +23,7 @@ export interface User {
   email: string;
   password_hash: string;
   role: UserRole;
+  team_id: number | null;
   created_at: string;
 }
 
@@ -43,6 +44,13 @@ export interface AuthUser {
   username: string;
   email: string;
   role: UserRole;
+  team_id: number | null;
+}
+
+export interface Team {
+  id: number;
+  name: string;
+  created_at: string;
 }
 
 // ── Calendar types ────────────────────────────────────────────────────────────
@@ -80,6 +88,7 @@ export interface Member {
   name: string;
   email: string;
   avatar_color: string;
+  team_id: number | null;
   created_at: string;
 }
 
@@ -99,6 +108,7 @@ export interface Task {
   status: TaskStatus;
   priority: TaskPriority;
   assignee_id: number | null;
+  team_id: number | null;
   sprint_id: number | null;
   labels: string;
   due_date: string | null;
@@ -117,6 +127,7 @@ export interface CreateTaskInput {
   status?: TaskStatus;
   priority?: TaskPriority;
   assignee_id?: number | null;
+  team_id?: number | null;
   sprint_id?: number | null;
   labels?: string;
   due_date?: string | null;
@@ -130,6 +141,11 @@ export interface CreateMemberInput {
   name: string;
   email: string;
   avatar_color?: string;
+  team_id?: number | null;
+}
+
+export interface CreateTeamInput {
+  name: string;
 }
 
 export interface CreateSprintInput {

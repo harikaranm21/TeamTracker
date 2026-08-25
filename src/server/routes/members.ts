@@ -1,17 +1,18 @@
 /**
  * Member REST API routes for TeamTracker.
- * All routes require authentication. GET requires editor+ (viewers cannot see the team list).
+ * All routes require authentication. Viewers can read their visible team members;
+ * writes require editor+.
  * @module server/routes/members
  */
 import { Router } from 'express';
 import * as MemberStore from '../storage/members';
-import { requireEditor } from '../middleware/auth';
+import { requireAuth, requireEditor } from '../middleware/auth';
 import type { CreateMemberInput } from '../../shared/types';
 
 const router = Router();
 
-// Editor+ required — viewers cannot see other members' details
-router.get('/', requireEditor, (_req, res) => {
+// All active users can view the members in their visible team scope.
+router.get('/', requireAuth, (_req, res) => {
   res.json(MemberStore.getAllMembers());
 });
 

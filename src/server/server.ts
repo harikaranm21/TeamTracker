@@ -15,6 +15,7 @@ import authRoutes from './routes/auth';
 import calendarRoutes from './routes/calendar';
 import adminRoutes from './routes/admin';
 import commentRoutes from './routes/comments';
+import teamRoutes from './routes/teams';
 import { autoMaintainSprints } from './storage/sprints';
 
 const app = express();
@@ -41,6 +42,7 @@ app.use('/api/sprints', sprintRoutes);
 app.use('/api/reports', reportRoutes);
 app.use('/api/calendar', calendarRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/teams', teamRoutes);
 app.use('/api/tasks/:taskId/comments', commentRoutes);
 
 // Serve static frontend

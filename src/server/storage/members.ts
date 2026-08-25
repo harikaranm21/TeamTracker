@@ -20,13 +20,17 @@ export function getMemberById(id: number): Member | undefined {
   return db.prepare('SELECT * FROM members WHERE id = ?').get(id) as Member | undefined;
 }
 
+export function getMemberByEmail(email: string): Member | undefined {
+  return getDb().prepare('SELECT * FROM members WHERE email = ?').get(email) as Member | undefined;
+}
+
 export function createMember(input: CreateMemberInput): Member {
   const db = getDb();
   const count = (db.prepare('SELECT COUNT(*) as c FROM members').get() as { c: number }).c;
   const color = input.avatar_color ?? COLORS[count % COLORS.length];
   const result = db.prepare(
-    'INSERT INTO members (name, email, avatar_color) VALUES (?, ?, ?)'
-  ).run(input.name, input.email, color);
+    'INSERT INTO members (name, email, avatar_color, team_id) VALUES (?, ?, ?, ?)'
+  ).run(input.name, input.email, color, input.team_id ?? null);
   return getMemberById(result.lastInsertRowid as number)!;
 }
 
@@ -34,10 +38,11 @@ export function updateMember(id: number, input: Partial<CreateMemberInput>): Mem
   const db = getDb();
   const existing = getMemberById(id);
   if (!existing) return undefined;
-  db.prepare('UPDATE members SET name = ?, email = ?, avatar_color = ? WHERE id = ?').run(
+  db.prepare('UPDATE members SET name = ?, email = ?, avatar_color = ?, team_id = ? WHERE id = ?').run(
     input.name ?? existing.name,
     input.email ?? existing.email,
     input.avatar_color ?? existing.avatar_color,
+    input.team_id !== undefined ? input.team_id : existing.team_id,
     id
   );
   return getMemberById(id);

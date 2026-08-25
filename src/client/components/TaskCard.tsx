@@ -19,12 +19,13 @@ const PRIORITY_COLORS: Record<string, 'red' | 'orange' | 'blue'> = {
 export interface TaskCardProps {
   task: Task;
   isEditor: boolean;
+  canDelete?: boolean;
   onEdit: (task: Task) => void;
   onDelete: (id: number) => void;
   onDragStart: (e: React.DragEvent, taskId: number) => void;
 }
 
-export function TaskCard({ task, isEditor, onEdit, onDelete, onDragStart }: TaskCardProps): React.ReactElement {
+export function TaskCard({ task, isEditor, canDelete = isEditor, onEdit, onDelete, onDragStart }: TaskCardProps): React.ReactElement {
   const labels = parseLabels(task.labels);
   const dueDateLabel = formatDueDate(task.due_date);
   const overdue = isDueOverdue(task.due_date);
@@ -51,7 +52,7 @@ export function TaskCard({ task, isEditor, onEdit, onDelete, onDragStart }: Task
           </Text>
           {isEditor && (
             <Flex gap="1" style={{ flexShrink: 0 }}>
-              <IconButton
+              {canDelete && <IconButton
                 size="1"
                 variant="ghost"
                 color="gray"
@@ -60,7 +61,7 @@ export function TaskCard({ task, isEditor, onEdit, onDelete, onDragStart }: Task
                 onClick={() => onEdit(task)}
               >
                 <PencilSimple size={13} />
-              </IconButton>
+              </IconButton>}
               <IconButton
                 size="1"
                 variant="ghost"

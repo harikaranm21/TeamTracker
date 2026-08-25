@@ -21,6 +21,7 @@ export interface KanbanBoardProps {
   tasks: Task[];
   members: Member[];
   isEditor: boolean;
+  canDelete?: boolean;
   onEditTask: (task: Task) => void;
   onDeleteTask: (id: number) => void;
   onMoveTask: (id: number, status: TaskStatus, position: number) => void;
@@ -28,7 +29,7 @@ export interface KanbanBoardProps {
 }
 
 export function KanbanBoard({
-  tasks, members, isEditor, onEditTask, onDeleteTask, onMoveTask, onCreateTask
+  tasks, members, isEditor, canDelete = isEditor, onEditTask, onDeleteTask, onMoveTask, onCreateTask
 }: KanbanBoardProps): React.ReactElement {
   const [dragOverCol, setDragOverCol] = useState<TaskStatus | null>(null);
   const [filterMemberId, setFilterMemberId] = useState<number | null>(null);
@@ -160,6 +161,7 @@ export function KanbanBoard({
                       key={task.id}
                       task={task}
                       isEditor={isEditor}
+                      canDelete={canDelete}
                       onEdit={onEditTask}
                       onDelete={onDeleteTask}
                       onDragStart={handleDragStart}

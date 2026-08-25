@@ -9,6 +9,7 @@ import type {
   DashboardStats, VelocityDataPoint, AssigneeDistribution, StatusDistribution,
   AuthUser, CreateUserInput,
   CalendarEvent, CreateCalendarEventInput, UpdateCalendarEventInput,
+  Team, CreateTeamInput,
 } from '../shared/types';
 
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
@@ -81,8 +82,19 @@ export const fetchAllUsers = (): Promise<Omit<AuthUser, never>[]> => request('/a
 export const fetchPendingUsers = (): Promise<AuthUser[]> => request('/api/auth/users/pending');
 export const updateUserRole = (id: number, role: string): Promise<AuthUser> =>
   request(`/api/auth/users/${id}/role`, { method: 'PATCH', body: JSON.stringify({ role }) });
+export const updateUserTeam = (id: number, team_id: number | null): Promise<AuthUser> =>
+  request(`/api/auth/users/${id}/team`, { method: 'PATCH', body: JSON.stringify({ team_id }) });
 export const deleteUser = (id: number): Promise<void> =>
   request(`/api/auth/users/${id}`, { method: 'DELETE' });
+
+// Teams
+export const fetchTeams = (): Promise<Team[]> => request('/api/teams');
+export const createTeam = (input: CreateTeamInput): Promise<Team> =>
+  request('/api/teams', { method: 'POST', body: JSON.stringify(input) });
+export const updateTeam = (id: number, name: string): Promise<Team> =>
+  request(`/api/teams/${id}`, { method: 'PATCH', body: JSON.stringify({ name }) });
+export const deleteTeam = (id: number): Promise<void> =>
+  request(`/api/teams/${id}`, { method: 'DELETE' });
 
 // Admin cleanup
 export interface CleanupStats {

@@ -26,11 +26,18 @@ export function getDb(): Database.Database {
 
 function initSchema(db: Database.Database): void {
   db.exec(`
+    CREATE TABLE IF NOT EXISTS teams (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL UNIQUE,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
     CREATE TABLE IF NOT EXISTS members (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,
       email TEXT NOT NULL UNIQUE,
       avatar_color TEXT NOT NULL DEFAULT '#6E56CF',
+      team_id INTEGER REFERENCES teams(id) ON DELETE SET NULL,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
@@ -50,6 +57,7 @@ function initSchema(db: Database.Database): void {
       status TEXT NOT NULL DEFAULT 'todo' CHECK(status IN ('todo', 'in_progress', 'review', 'done')),
       priority TEXT NOT NULL DEFAULT 'medium' CHECK(priority IN ('high', 'medium', 'low')),
       assignee_id INTEGER REFERENCES members(id) ON DELETE SET NULL,
+      team_id INTEGER REFERENCES teams(id) ON DELETE SET NULL,
       sprint_id INTEGER REFERENCES sprints(id) ON DELETE SET NULL,
       labels TEXT NOT NULL DEFAULT '',
       due_date TEXT,
@@ -63,7 +71,8 @@ function initSchema(db: Database.Database): void {
       username TEXT NOT NULL UNIQUE,
       email TEXT NOT NULL UNIQUE,
       password_hash TEXT NOT NULL,
-      role TEXT NOT NULL DEFAULT 'pending' CHECK(role IN ('pending', 'editor', 'admin')),
+      role TEXT NOT NULL DEFAULT 'pending' CHECK(role IN ('pending', 'viewer', 'editor', 'admin')),
+      team_id INTEGER REFERENCES teams(id) ON DELETE SET NULL,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
@@ -94,6 +103,16 @@ function initSchema(db: Database.Database): void {
   if (!colNames.includes('due_date')) {
     db.exec('ALTER TABLE tasks ADD COLUMN due_date TEXT');
   }
+  if (!colNames.includes('team_id')) {
+    db.exec('ALTER TABLE tasks ADD COLUMN team_id INTEGER REFERENCES teams(id) ON DELETE SET NULL');
+  }
+
+  const memberCols = db.pragma('table_info(members)') as { name: string }[];
+  if (!memberCols.some((c) => c.name === 'team_id')) {
+    db.exec('ALTER TABLE members ADD COLUMN team_id INTEGER REFERENCES teams(id) ON DELETE SET NULL');
+  }
+  db.exec('CREATE INDEX IF NOT EXISTS idx_tasks_team ON tasks(team_id)');
+  db.exec('CREATE INDEX IF NOT EXISTS idx_members_team ON members(team_id)');
 
   // Migration: create calendar_events table if it doesn't exist on older DBs
   db.exec(`
@@ -129,6 +148,7 @@ function initSchema(db: Database.Database): void {
   // Migration: expand users.role CHECK constraint to include 'viewer'
   // SQLite doesn't support ALTER COLUMN, so we recreate the table if needed.
   const userRoleInfo = db.pragma('table_info(users)') as { name: string; type: string }[];
+  const hasUserTeam = userRoleInfo.some(c => c.name === 'team_id');
   const roleColExists = userRoleInfo.find(c => c.name === 'role');
   // Check if the current constraint already allows 'viewer' by trying to find it in sqlite_master
   const userTableDef = (db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='users'").get() as { sql: string } | undefined)?.sql ?? '';
@@ -143,11 +163,12 @@ function initSchema(db: Database.Database): void {
         email TEXT NOT NULL UNIQUE,
         password_hash TEXT NOT NULL,
         role TEXT NOT NULL DEFAULT 'pending' CHECK(role IN ('pending', 'viewer', 'editor', 'admin')),
+        team_id INTEGER REFERENCES teams(id) ON DELETE SET NULL,
         created_at TEXT NOT NULL DEFAULT (datetime('now'))
       );
 
-      INSERT INTO users_new (id, username, email, password_hash, role, created_at)
-        SELECT id, username, email, password_hash, role, created_at FROM users;
+      INSERT INTO users_new (id, username, email, password_hash, role, team_id, created_at)
+        SELECT id, username, email, password_hash, role, ${hasUserTeam ? 'team_id' : 'NULL'}, created_at FROM users;
 
       DROP TABLE users;
       ALTER TABLE users_new RENAME TO users;
@@ -157,4 +178,10 @@ function initSchema(db: Database.Database): void {
       PRAGMA foreign_keys = ON;
     `);
   }
+
+  const finalUserCols = db.pragma('table_info(users)') as { name: string }[];
+  if (!finalUserCols.some((c) => c.name === 'team_id')) {
+    db.exec('ALTER TABLE users ADD COLUMN team_id INTEGER REFERENCES teams(id) ON DELETE SET NULL');
+  }
+  db.exec('CREATE INDEX IF NOT EXISTS idx_users_team ON users(team_id)');
 }

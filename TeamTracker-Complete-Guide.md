@@ -29,7 +29,7 @@ Anyone can view the dashboard and board without logging in. Only approved team m
 | **Personal Calendar** | Private 24-hour daily schedule per user (spreadsheet style) |
 | **User Authentication** | Secure login with username and password |
 | **Password Management** | Users change own password; admins reset any user's password |
-| **Role-based Access** | Guests view only; editors and admins can edit; admins manage users |
+| **Role-based Access** | Viewers see only their own tasks; editors see their team; admins see everything |
 | **Admin Panel** | Approve registrations, change roles, reset passwords, remove users |
 | **Data Cleanup** | Bulk delete old completed tasks, months, calendar events |
 
@@ -39,10 +39,11 @@ Anyone can view the dashboard and board without logging in. Only approved team m
 
 | Role | Who they are | What they can do |
 |------|-------------|-----------------|
-| **Guest** | Not logged in | View board, dashboard, months, team — read only |
+| **Guest** | Not logged in | Must sign in to access the tracker |
 | **Pending** | Registered but not approved | Same as guest — cannot edit anything |
-| **Editor** | Approved team member | Full create/edit/delete on tasks, months, members + personal calendar |
-| **Admin** | Team lead / manager | Everything editors can + manage user accounts |
+| **Viewer** | Approved personal workspace user | See and create/edit/move only their own tasks; view shared months, team, dashboard, and personal calendar |
+| **Editor** | Approved team member | View and manage tasks for their assigned team, plus shared months, members, and personal calendar |
+| **Admin** | Team lead / manager | All teams and tasks, user approvals, team creation, and team assignment |
 
 ---
 

@@ -10,7 +10,7 @@ import {
 import { Trash, CheckCircle, Key } from '@phosphor-icons/react';
 import { DataCleanup } from './DataCleanup';
 import * as api from '../api';
-import type { AuthUser } from '../../shared/types';
+import type { AuthUser, Team } from '../../shared/types';
 
 const ROLE_COLORS: Record<string, 'orange' | 'blue' | 'purple' | 'gray'> = {
   pending: 'orange',
@@ -27,6 +27,8 @@ export function AdminPanel(): React.ReactElement {
   const [newPassword, setNewPassword] = useState('');
   const [resetError, setResetError] = useState('');
   const [resetSaving, setResetSaving] = useState(false);
+  const [teams, setTeams] = useState<Team[]>([]);
+  const [newTeamName, setNewTeamName] = useState('');
 
   const loadUsers = useCallback(async (): Promise<void> => {
     try {
@@ -39,6 +41,7 @@ export function AdminPanel(): React.ReactElement {
 
   useEffect(() => {
     loadUsers().finally(() => setLoading(false));
+    api.fetchTeams().then(setTeams).catch(() => setError('Failed to load teams'));
   }, [loadUsers]);
 
   const handleRoleChange = async (id: number, role: string): Promise<void> => {
@@ -57,6 +60,37 @@ export function AdminPanel(): React.ReactElement {
       await loadUsers();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to delete user');
+    }
+  };
+
+  const handleTeamChange = async (id: number, value: string): Promise<void> => {
+    try {
+      await api.updateUserTeam(id, value === 'none' ? null : Number(value));
+      await loadUsers();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to update team');
+    }
+  };
+
+  const handleCreateTeam = async (): Promise<void> => {
+    if (!newTeamName.trim()) return;
+    try {
+      const team = await api.createTeam({ name: newTeamName.trim() });
+      setTeams(current => [...current, team].sort((a, b) => a.name.localeCompare(b.name)));
+      setNewTeamName('');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to create team');
+    }
+  };
+
+  const handleDeleteTeam = async (team: Team): Promise<void> => {
+    if (!confirm(`Remove team "${team.name}"? Users and tasks will become unassigned.`)) return;
+    try {
+      await api.deleteTeam(team.id);
+      setTeams(current => current.filter(t => t.id !== team.id));
+      await loadUsers();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to delete team');
     }
   };
 
@@ -81,6 +115,7 @@ export function AdminPanel(): React.ReactElement {
           <Tabs.Trigger value="users">
             Users {pendingCount > 0 && <Badge color="orange" size="1" ml="1">{pendingCount} pending</Badge>}
           </Tabs.Trigger>
+          <Tabs.Trigger value="teams">Teams</Tabs.Trigger>
           <Tabs.Trigger value="cleanup">Data Cleanup</Tabs.Trigger>
         </Tabs.List>
 
@@ -132,6 +167,13 @@ export function AdminPanel(): React.ReactElement {
                           <Select.Item value="admin">Admin</Select.Item>
                         </Select.Content>
                       </Select.Root>
+                      <Select.Root value={user.team_id == null ? 'none' : String(user.team_id)} onValueChange={(team) => handleTeamChange(user.id, team)}>
+                        <Select.Trigger size="1" placeholder="Team" style={{ minWidth: 120 }} />
+                        <Select.Content>
+                          <Select.Item value="none">No team</Select.Item>
+                          {teams.map(team => <Select.Item key={team.id} value={String(team.id)}>{team.name}</Select.Item>)}
+                        </Select.Content>
+                      </Select.Root>
                       <IconButton size="1" variant="ghost" color="gray" title="Reset password"
                         aria-label="Reset password" onClick={() => { setResetUserId(user.id); setNewPassword(''); setResetError(''); }}>
                         <Key size={14} />
@@ -146,6 +188,25 @@ export function AdminPanel(): React.ReactElement {
               ))}
             </Flex>
           )}
+        </Tabs.Content>
+
+        <Tabs.Content value="teams">
+          <Flex gap="2" mb="3">
+            <TextField.Root placeholder="New team name" value={newTeamName} onChange={e => setNewTeamName(e.target.value)} />
+            <Button onClick={handleCreateTeam}>Create Team</Button>
+          </Flex>
+          <Flex direction="column" gap="2">
+            {teams.map(team => (
+              <Flex key={team.id} justify="between" align="center" p="3"
+                style={{ background: 'var(--color-panel-solid)', border: '1px solid var(--gray-a4)', borderRadius: 'var(--radius-3)' }}>
+                <Text size="3" weight="medium">{team.name}</Text>
+                <IconButton size="1" variant="ghost" color="red" title="Delete team" aria-label="Delete team" onClick={() => handleDeleteTeam(team)}>
+                  <Trash size={14} />
+                </IconButton>
+              </Flex>
+            ))}
+            {teams.length === 0 && <Text size="2" color="gray">No teams created yet.</Text>}
+          </Flex>
         </Tabs.Content>
 
         <Tabs.Content value="cleanup">

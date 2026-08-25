@@ -5,7 +5,7 @@
  */
 import { Router } from 'express';
 import * as SprintStore from '../storage/sprints';
-import { requireAuth, requireEditor } from '../middleware/auth';
+import { requireAuth, requireEditor, requireAdmin } from '../middleware/auth';
 import type { CreateSprintInput, UpdateSprintInput } from '../../shared/types';
 
 const router = Router();
@@ -19,7 +19,7 @@ router.get('/', requireAuth, (_req, res) => {
  * Triggers auto-maintenance: complete past months and create the current month if missing.
  * Called by the client on page load to ensure data is always fresh.
  */
-router.post('/maintain', requireAuth, (_req, res) => {
+router.post('/maintain', requireEditor, (_req, res) => {
   const result = SprintStore.autoMaintainSprints();
   res.json({ ok: true, ...result });
 });
@@ -33,7 +33,7 @@ router.post('/maintain', requireAuth, (_req, res) => {
  *   because those tasks have no other sprint they could belong to
  * Safe to call on every page load.
  */
-router.post('/recover-august-2026', requireAuth, (_req, res) => {
+router.post('/recover-august-2026', requireAdmin, (_req, res) => {
   const db = SprintStore.getDb();
 
   // 1. Ensure August 2026 sprint exists and is active
