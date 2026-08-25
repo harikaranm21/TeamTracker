@@ -16,23 +16,33 @@ function parseSprintId(value: unknown): number | undefined {
   return isNaN(n) ? undefined : n;
 }
 
+function parseTeamId(value: unknown, role: string): number | undefined {
+  if (role !== 'admin' || value === undefined || value === null || value === '') return undefined;
+  const n = Number(value);
+  return Number.isInteger(n) ? n : undefined;
+}
+
 router.get('/stats', requireAuth, (req, res) => {
   const sprintId = parseSprintId(req.query.sprintId);
-  res.json(ReportStore.getDashboardStats(req.user!.id, req.user!.role, sprintId));
+  const teamId = parseTeamId(req.query.teamId, req.user!.role);
+  res.json(ReportStore.getDashboardStats(req.user!.id, req.user!.role, sprintId, teamId));
 });
 
 router.get('/velocity', requireAuth, (req, res) => {
-  res.json(ReportStore.getVelocityData(req.user!.id, req.user!.role));
+  const teamId = parseTeamId(req.query.teamId, req.user!.role);
+  res.json(ReportStore.getVelocityData(req.user!.id, req.user!.role, teamId));
 });
 
 router.get('/assignee-distribution', requireAuth, (req, res) => {
   const sprintId = parseSprintId(req.query.sprintId);
-  res.json(ReportStore.getAssigneeDistribution(req.user!.id, req.user!.role, sprintId));
+  const teamId = parseTeamId(req.query.teamId, req.user!.role);
+  res.json(ReportStore.getAssigneeDistribution(req.user!.id, req.user!.role, sprintId, teamId));
 });
 
 router.get('/status-distribution', requireAuth, (req, res) => {
   const sprintId = parseSprintId(req.query.sprintId);
-  res.json(ReportStore.getStatusDistribution(req.user!.id, req.user!.role, sprintId));
+  const teamId = parseTeamId(req.query.teamId, req.user!.role);
+  res.json(ReportStore.getStatusDistribution(req.user!.id, req.user!.role, sprintId, teamId));
 });
 
 export default router;

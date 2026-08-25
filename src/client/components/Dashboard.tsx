@@ -24,6 +24,7 @@ import type {
   AssigneeDistribution,
   StatusDistribution,
   Sprint,
+  Team,
 } from "../../shared/types";
 import * as api from "../api";
 import { useAuth } from "../hooks/useAuth";
@@ -71,7 +72,9 @@ function StatCard({ label, value, color }: StatCardProps): React.ReactElement {
 export function Dashboard(): React.ReactElement {
   const { user } = useAuth();
   const [sprints, setSprints] = useState<Sprint[]>([]);
+  const [teams, setTeams] = useState<Team[]>([]);
   const [selectedSprintId, setSelectedSprintId] = useState<number | null>(null);
+  const [selectedTeamId, setSelectedTeamId] = useState<number | null>(null);
 
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [velocity, setVelocity] = useState<VelocityDataPoint[]>([]);
@@ -79,6 +82,7 @@ export function Dashboard(): React.ReactElement {
   const [statusDist, setStatusDist] = useState<StatusDistribution[]>([]);
   const [loading, setLoading] = useState(true);
   const [statsLoading, setStatsLoading] = useState(false);
+  const [filtersLoaded, setFiltersLoaded] = useState(false);
 
   // Load sprints for the filter dropdown once
   useEffect(() => {
@@ -89,39 +93,46 @@ export function Dashboard(): React.ReactElement {
         ? api.maintainSprints()
         : Promise.resolve();
     maintenance.catch(console.error).finally(() => {
-      api
-        .fetchSprints()
-        .then((data) => {
-          setSprints(data);
+      Promise.all([
+        api.fetchSprints(),
+        user?.role === "admin" ? api.fetchTeams() : Promise.resolve([] as Team[]),
+      ]).then(([sprintData, teamData]) => {
+          setSprints(sprintData);
+          setTeams(teamData);
+          setSelectedTeamId(null);
           // Default to the active month; if none, fall back to the most recent month
-          const active = data.find((s) => s.status === "active");
+          const active = sprintData.find((s) => s.status === "active");
           if (active) {
             setSelectedSprintId(active.id);
-          } else if (data.length > 0) {
+          } else if (sprintData.length > 0) {
             // Most recent by start_date
-            const latest = [...data].sort((a, b) =>
+            const latest = [...sprintData].sort((a, b) =>
               b.start_date.localeCompare(a.start_date),
             )[0];
             setSelectedSprintId(latest.id);
           }
+          setFiltersLoaded(true);
         })
-        .catch(console.error);
+        .catch(console.error)
+        .finally(() => setFiltersLoaded(true));
     });
   }, [user]);
 
   // Load velocity chart once (always all-months)
   useEffect(() => {
-    api.fetchVelocity().then(setVelocity).catch(console.error);
-  }, []);
+    api.fetchVelocity(user?.role === "admin" ? selectedTeamId ?? undefined : undefined).then(setVelocity).catch(console.error);
+  }, [user, selectedTeamId]);
 
   // Re-fetch stats/charts whenever the sprint filter changes
   useEffect(() => {
+    if (!filtersLoaded) return;
     const id = selectedSprintId ?? undefined;
+    const teamId = user?.role === "admin" ? selectedTeamId ?? undefined : undefined;
     setStatsLoading(true);
     Promise.all([
-      api.fetchDashboardStats(id),
-      api.fetchAssigneeDistribution(id),
-      api.fetchStatusDistribution(id),
+      api.fetchDashboardStats(id, teamId),
+      api.fetchAssigneeDistribution(id, teamId),
+      api.fetchStatusDistribution(id, teamId),
     ])
       .then(([s, a, sd]) => {
         setStats(s);
@@ -133,7 +144,7 @@ export function Dashboard(): React.ReactElement {
         setStatsLoading(false);
         setLoading(false);
       });
-  }, [selectedSprintId]);
+  }, [filtersLoaded, selectedSprintId, selectedTeamId, user]);
 
   if (loading) {
     return (
@@ -158,7 +169,24 @@ export function Dashboard(): React.ReactElement {
           Dashboard
         </Text>
 
-        <Flex align="center" gap="2">
+        <Flex align="center" gap="2" wrap="wrap">
+          {user?.role === "admin" && (
+            <>
+              <Text size="2" color="gray" style={{ flexShrink: 0 }}>Team:</Text>
+              <Select.Root
+                value={selectedTeamId == null ? "all" : String(selectedTeamId)}
+                onValueChange={(val) => setSelectedTeamId(val === "all" ? null : Number(val))}
+              >
+                <Select.Trigger placeholder="All teams" style={{ minWidth: 160 }} />
+                <Select.Content>
+                  <Select.Item value="all">All teams</Select.Item>
+                  {[...teams].sort((a, b) => a.name.localeCompare(b.name)).map((team) => (
+                    <Select.Item key={team.id} value={String(team.id)}>{team.name}</Select.Item>
+                  ))}
+                </Select.Content>
+              </Select.Root>
+            </>
+          )}
           <Text size="2" color="gray" style={{ flexShrink: 0 }}>
             Month:
           </Text>

@@ -62,13 +62,21 @@ export const deleteSprint = (id: number): Promise<void> =>
   request(`/api/sprints/${id}`, { method: 'DELETE' });
 
 // Reports
-export const fetchDashboardStats = (sprintId?: number): Promise<DashboardStats> =>
-  request(`/api/reports/stats${sprintId != null ? `?sprintId=${sprintId}` : ''}`);
-export const fetchVelocity = (): Promise<VelocityDataPoint[]> => request('/api/reports/velocity');
-export const fetchAssigneeDistribution = (sprintId?: number): Promise<AssigneeDistribution[]> =>
-  request(`/api/reports/assignee-distribution${sprintId != null ? `?sprintId=${sprintId}` : ''}`);
-export const fetchStatusDistribution = (sprintId?: number): Promise<StatusDistribution[]> =>
-  request(`/api/reports/status-distribution${sprintId != null ? `?sprintId=${sprintId}` : ''}`);
+const reportQuery = (sprintId?: number, teamId?: number): string => {
+  const params = new URLSearchParams();
+  if (sprintId != null) params.set('sprintId', String(sprintId));
+  if (teamId != null) params.set('teamId', String(teamId));
+  const query = params.toString();
+  return query ? `?${query}` : '';
+};
+export const fetchDashboardStats = (sprintId?: number, teamId?: number): Promise<DashboardStats> =>
+  request(`/api/reports/stats${reportQuery(sprintId, teamId)}`);
+export const fetchVelocity = (teamId?: number): Promise<VelocityDataPoint[]> =>
+  request(`/api/reports/velocity${reportQuery(undefined, teamId)}`);
+export const fetchAssigneeDistribution = (sprintId?: number, teamId?: number): Promise<AssigneeDistribution[]> =>
+  request(`/api/reports/assignee-distribution${reportQuery(sprintId, teamId)}`);
+export const fetchStatusDistribution = (sprintId?: number, teamId?: number): Promise<StatusDistribution[]> =>
+  request(`/api/reports/status-distribution${reportQuery(sprintId, teamId)}`);
 
 // Auth
 export const authMe = (): Promise<AuthUser> => request('/api/auth/me');
