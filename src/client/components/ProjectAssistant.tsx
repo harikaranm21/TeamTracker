@@ -403,6 +403,12 @@ export function ProjectAssistant({
         <TextArea
           value={input}
           onChange={(e) => setInput(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              void handleSend();
+            }
+          }}
           placeholder="Ask about tasks, members, or sprint health..."
           disabled={isLoading}
           style={{ minHeight: 80, resize: "vertical", borderRadius: 12 }}
