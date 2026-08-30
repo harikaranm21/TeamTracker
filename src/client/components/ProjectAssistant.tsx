@@ -6,6 +6,7 @@
 import React, { useMemo, useState } from "react";
 import { Box, Flex, Text, TextArea, Button } from "@radix-ui/themes";
 import { Sparkle, ArrowUpRight } from "@phosphor-icons/react";
+import * as api from "../api";
 import type { Member, Sprint, Task, Team } from "../../shared/types";
 
 interface ProjectAssistantProps {
@@ -15,6 +16,7 @@ interface ProjectAssistantProps {
   teams: Team[];
   currentUser?: { username?: string; role?: string };
   accessLevel?: string;
+  onRefresh?: () => void | Promise<void>;
   activeSprintId?: number | null;
   activeTeamId?: number | null;
 }
@@ -24,6 +26,17 @@ interface ChatMessage {
   sender: "assistant" | "user";
   text: string;
 }
+
+const normalizeName = (value: string): string =>
+  value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+
+const getQuotedText = (value: string): string | null => {
+  const match = value.match(/["“](.+?)["”]/);
+  return match ? match[1].trim() : null;
+};
 
 function formatDate(date?: string | null): string {
   if (!date) return "No date";
@@ -67,12 +80,39 @@ export function ProjectAssistant({
   teams,
   currentUser,
   accessLevel,
+  onRefresh,
   activeSprintId,
   activeTeamId,
 }: ProjectAssistantProps): React.ReactElement {
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
+  const [pendingMutation, setPendingMutation] = useState<
+    | {
+        kind: "task-create";
+        title: string;
+        assigneeId: number | null;
+        teamId: number | null;
+        sprintId: number | null;
+        description: string;
+      }
+    | {
+        kind: "month-create";
+        name: string;
+        start_date: string;
+        end_date: string;
+      }
+    | {
+        kind: "team-create";
+        name: string;
+      }
+    | {
+        kind: "member-team-assign";
+        memberId: number;
+        teamId: number;
+      }
+    | null
+  >(null);
   const access = (accessLevel ?? currentUser?.role ?? "viewer").toLowerCase();
   const canWrite = access === "admin" || access === "editor";
   const canManageTeams = access === "admin";
@@ -119,6 +159,246 @@ export function ProjectAssistant({
       byMember,
     };
   }, [tasks, members, sprints, teams, activeSprintId, activeTeamId]);
+
+  type PendingMutation =
+    | {
+        kind: "task-create";
+        title: string;
+        assigneeId: number | null;
+        teamId: number | null;
+        sprintId: number | null;
+        description: string;
+      }
+    | {
+        kind: "month-create";
+        name: string;
+        start_date: string;
+        end_date: string;
+      }
+    | {
+        kind: "team-create";
+        name: string;
+      }
+    | {
+        kind: "member-team-assign";
+        memberId: number;
+        teamId: number;
+      };
+
+  const findMemberByName = (name: string): Member | undefined => {
+    if (!name) return undefined;
+    const target = normalizeName(name);
+    return members.find((member) => normalizeName(member.name) === target);
+  };
+
+  const findTeamByName = (name: string): Team | undefined => {
+    if (!name) return undefined;
+    const target = normalizeName(name);
+    return teams.find((team) => normalizeName(team.name) === target);
+  };
+
+  const findSprintByName = (name: string): Sprint | undefined => {
+    if (!name) return undefined;
+    const target = normalizeName(name);
+    return sprints.find((sprint) => normalizeName(sprint.name) === target);
+  };
+
+  const parseTaskTitle = (message: string): string | null => {
+    const quoted = getQuotedText(message);
+    if (quoted) return quoted;
+
+    const direct = message
+      .replace(/.*?(create|add)\s+(?:a\s+)?task\s+/i, "")
+      .replace(/\s+(assigned|for|with|in|on)\s+.*$/i, "")
+      .replace(/[.?!]+$/g, "")
+      .trim();
+
+    if (direct && direct.length > 2) return direct;
+    return null;
+  };
+
+  const parseMonthName = (message: string): string | null => {
+    const quoted = getQuotedText(message);
+    if (quoted) return quoted;
+
+    const monthMatch = message.match(
+      /(?:month|sprint)\s+(?:named\s+)?([A-Za-z]+(?:\s+[0-9]{4})?)/i,
+    );
+    if (monthMatch) return monthMatch[1].trim();
+
+    const monthNames = [
+      "January",
+      "February",
+      "March",
+      "April",
+      "May",
+      "June",
+      "July",
+      "August",
+      "September",
+      "October",
+      "November",
+      "December",
+    ];
+
+    for (const month of monthNames) {
+      if (message.toLowerCase().includes(month.toLowerCase())) {
+        const yearMatch = message.match(/[0-9]{4}/);
+        return yearMatch ? `${month} ${yearMatch[0]}` : month;
+      }
+    }
+
+    return null;
+  };
+
+  const parseMutationProposal = (message: string): PendingMutation | null => {
+    if (!canWrite) return null;
+
+    const lower = message.toLowerCase();
+
+    if (
+      (/create|add/.test(lower) && /task/.test(lower)) ||
+      /new task/.test(lower)
+    ) {
+      const title = parseTaskTitle(message);
+      if (!title) return null;
+
+      const assigneeNameMatch =
+        message.match(/assigned to\s+([^,\n]+)/i) ??
+        message.match(/for\s+([^,\n]+?)(?:\s+in\s+|\s+with\s+|$)/i);
+      const assigneeId = assigneeNameMatch
+        ? (findMemberByName(assigneeNameMatch[1])?.id ?? null)
+        : null;
+
+      const teamName =
+        teams.find((candidate) => lower.includes(candidate.name.toLowerCase()))
+          ?.name ??
+        (activeTeamId != null
+          ? (teams.find((team) => team.id === activeTeamId)?.name ?? null)
+          : null);
+      const sprintName =
+        sprints.find((candidate) =>
+          lower.includes(candidate.name.toLowerCase()),
+        )?.name ??
+        (activeSprintId != null
+          ? (sprints.find((sprint) => sprint.id === activeSprintId)?.name ??
+            null)
+          : null);
+
+      return {
+        kind: "task-create",
+        title,
+        assigneeId,
+        teamId: teamName
+          ? (findTeamByName(teamName)?.id ?? activeTeamId ?? null)
+          : (activeTeamId ?? null),
+        sprintId: sprintName
+          ? (findSprintByName(sprintName)?.id ?? activeSprintId ?? null)
+          : (activeSprintId ?? null),
+        description: "Created by Project Copilot",
+      };
+    }
+
+    if (
+      (/create|add/.test(lower) && /(month|sprint)/.test(lower)) ||
+      /new month/.test(lower)
+    ) {
+      const name =
+        parseMonthName(message) ||
+        new Date().toLocaleString("en-US", { month: "long", year: "numeric" });
+
+      const start = new Date();
+      start.setDate(1);
+      const end = new Date(start.getFullYear(), start.getMonth() + 1, 0);
+
+      return {
+        kind: "month-create",
+        name,
+        start_date: start.toISOString().slice(0, 10),
+        end_date: end.toISOString().slice(0, 10),
+      };
+    }
+
+    if (
+      (/assign|move/.test(lower) &&
+        /member/.test(lower) &&
+        /team/.test(lower)) ||
+      (/assign/.test(lower) && /team/.test(lower))
+    ) {
+      const memberNameMatch = message.match(
+        /(?:assign|move)\s+([^\n]+?)\s+(?:to|into|for)\s+/i,
+      );
+      const teamNameMatch =
+        message.match(/(?:to|into|for)\s+(.+?)(?:\s+team)?$/i) ??
+        message.match(/team\s+(.+?)(?:\s*$|\s+for\s+)/i);
+      const memberName = memberNameMatch?.[1]?.trim();
+      const teamName = teamNameMatch?.[1]?.trim();
+      const memberId = memberName
+        ? findMemberByName(memberName)?.id
+        : undefined;
+      const teamId = teamName ? findTeamByName(teamName)?.id : undefined;
+      if (!memberId || !teamId) return null;
+
+      return {
+        kind: "member-team-assign",
+        memberId,
+        teamId,
+      };
+    }
+
+    if (/create|add/.test(lower) && /team/.test(lower)) {
+      const name =
+        getQuotedText(message) ??
+        message.replace(/.*?(create|add)\s+(?:a\s+)?team\s+/i, "").trim();
+      if (!name) return null;
+      return { kind: "team-create", name };
+    }
+
+    return null;
+  };
+
+  const executePendingMutation = async (
+    mutation: PendingMutation,
+  ): Promise<string> => {
+    if (mutation.kind === "task-create") {
+      const created = await api.createTask({
+        title: mutation.title,
+        description: mutation.description,
+        status: "todo",
+        priority: "medium",
+        assignee_id: mutation.assigneeId,
+        team_id: mutation.teamId,
+        sprint_id: mutation.sprintId,
+        labels: "generated",
+        due_date: null,
+      });
+      await Promise.resolve(onRefresh?.());
+      return `Task created: "${created.title}"${mutation.assigneeId ? ` for ${members.find((member) => member.id === mutation.assigneeId)?.name ?? "the selected member"}` : ""}${mutation.teamId ? ` in ${teams.find((team) => team.id === mutation.teamId)?.name ?? "the selected team"}` : ""}.`;
+    }
+
+    if (mutation.kind === "month-create") {
+      const created = await api.createSprint({
+        name: mutation.name,
+        start_date: mutation.start_date,
+        end_date: mutation.end_date,
+        status: "active",
+      });
+      await Promise.resolve(onRefresh?.());
+      return `Month created: ${created.name}.`;
+    }
+
+    if (mutation.kind === "team-create") {
+      const created = await api.createTeam({ name: mutation.name });
+      await Promise.resolve(onRefresh?.());
+      return `Team created: ${created.name}.`;
+    }
+
+    const updated = await api.updateMember(mutation.memberId, {
+      team_id: mutation.teamId,
+    });
+    await Promise.resolve(onRefresh?.());
+    return `Assigned ${updated.name} to ${teams.find((team) => team.id === mutation.teamId)?.name ?? "the selected team"}.`;
+  };
 
   const generateAnswer = (question: string): string => {
     const q = question.toLowerCase();
@@ -224,10 +504,96 @@ export function ProjectAssistant({
     const trimmed = input.trim();
     if (!trimmed || isLoading) return;
 
-    const mutationIntent =
-      /create|add|delete|remove|assign|update|move|edit/.test(
-        trimmed.toLowerCase(),
+    const lower = trimmed.toLowerCase();
+
+    if (pendingMutation) {
+      const confirmed = /^(yes|y|confirm|ok|proceed|do it|create it)$/i.test(
+        trimmed,
       );
+      const cancelled = /^(no|n|cancel|stop|abort|never mind|nevermind)$/i.test(
+        trimmed,
+      );
+
+      if (confirmed) {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: Date.now(),
+            sender: "user",
+            text: trimmed,
+          },
+        ]);
+        setInput("");
+        setPendingMutation(null);
+        setIsLoading(true);
+
+        try {
+          const executed = await executePendingMutation(pendingMutation);
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: Date.now() + 1,
+              sender: "assistant",
+              text: executed,
+            },
+          ]);
+        } catch (error) {
+          const messageText =
+            error instanceof Error
+              ? error.message
+              : "The action could not be completed.";
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: Date.now() + 2,
+              sender: "assistant",
+              text: `I could not complete that action. ${messageText}`,
+            },
+          ]);
+        } finally {
+          setIsLoading(false);
+        }
+        return;
+      }
+
+      if (cancelled) {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: Date.now(),
+            sender: "user",
+            text: trimmed,
+          },
+          {
+            id: Date.now() + 1,
+            sender: "assistant",
+            text: "Cancelled. Nothing was changed.",
+          },
+        ]);
+        setInput("");
+        setPendingMutation(null);
+        return;
+      }
+
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: Date.now(),
+          sender: "user",
+          text: trimmed,
+        },
+        {
+          id: Date.now() + 1,
+          sender: "assistant",
+          text: "Please reply Yes to confirm this action or No to cancel it.",
+        },
+      ]);
+      setInput("");
+      return;
+    }
+
+    const mutationIntent =
+      /create|add|delete|remove|assign|update|move|edit/.test(lower);
 
     if (mutationIntent && isReadOnly) {
       setMessages((prev) => [
@@ -255,8 +621,31 @@ export function ProjectAssistant({
 
     setMessages((prev) => [...prev, userMsg]);
     setInput("");
-    setIsLoading(true);
 
+    const mutationProposal = parseMutationProposal(trimmed);
+    if (mutationProposal) {
+      const summary =
+        mutationProposal.kind === "task-create"
+          ? `I found a task named "${mutationProposal.title}"${mutationProposal.assigneeId ? ` for ${members.find((member) => member.id === mutationProposal.assigneeId)?.name ?? "the selected member"}` : ""}${mutationProposal.teamId ? ` in ${teams.find((team) => team.id === mutationProposal.teamId)?.name ?? "the selected team"}` : ""}. Do you want me to create it?`
+          : mutationProposal.kind === "month-create"
+            ? `I found a new month named "${mutationProposal.name}". Do you want me to create it?`
+            : mutationProposal.kind === "team-create"
+              ? `I found a new team named "${mutationProposal.name}". Do you want me to create it?`
+              : `I found that ${members.find((member) => member.id === mutationProposal.memberId)?.name ?? "the selected member"} should be moved to ${teams.find((team) => team.id === mutationProposal.teamId)?.name ?? "the selected team"}. Do you want me to assign them?`;
+
+      setPendingMutation(mutationProposal);
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: Date.now() + 1,
+          sender: "assistant",
+          text: summary,
+        },
+      ]);
+      return;
+    }
+
+    setIsLoading(true);
     const fallbackReply = generateAnswer(trimmed);
 
     try {

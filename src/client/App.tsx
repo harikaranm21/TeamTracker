@@ -721,6 +721,12 @@ export default function App(): React.ReactElement {
                       teams={teams}
                       currentUser={user}
                       accessLevel={user.role}
+                      onRefresh={() => {
+                        void loadTasks();
+                        void loadMembers();
+                        void loadSprints();
+                        void loadTeams();
+                      }}
                       activeSprintId={boardSprintFilter}
                       activeTeamId={boardTeamFilter}
                     />
