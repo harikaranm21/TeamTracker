@@ -67,7 +67,7 @@ app.post('/api/assistant/chat', requireAuth, async (req, res) => {
 
   if (!apiKey) {
     return res.json({
-      reply: 'Gemini is not configured in the deployed environment. Please add GEMINI_API_KEY in the Hugging Face Space settings. Until then, I can still answer from the current project data: open work, workload, sprint status, and task health.',
+      reply: 'Gemini is not configured in the deployed environment. I can still help from the live project data by summarizing sprint health, workload, ownership, and task status. If you have editor/admin access, I can also help prepare a task-creation request and confirm the action before it is executed.',
     });
   }
 

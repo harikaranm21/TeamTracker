@@ -452,6 +452,20 @@ export function ProjectAssistant({
     }
 
     if (
+      (q.includes("can you create") ||
+        q.includes("are you capable of creating") ||
+        q.includes("create tasks") ||
+        q.includes("can you add") ||
+        q.includes("capable of creating")) &&
+      (q.includes("task") || q.includes("tasks"))
+    ) {
+      if (isReadOnly) {
+        return "I can help create task requests, but I can only perform the actual write after you confirm it and your role allows it. Current access is read-only, so I cannot create tasks on your behalf.";
+      }
+      return "Yes. I can help create tasks, and I will ask for confirmation before I make the change.";
+    }
+
+    if (
       (q.includes("create") ||
         q.includes("add") ||
         q.includes("delete") ||
@@ -538,7 +552,14 @@ export function ProjectAssistant({
             new Date(b.end_date ?? "").getTime(),
         );
 
+      const monthNames = sprints.map((sprint) => sprint.name.toLowerCase());
+      const hasJuly = monthNames.includes("july");
+      const hasAugust = monthNames.includes("august");
+
       if (historicalSprints.length === 0) {
+        if (hasJuly || hasAugust) {
+          return "I can compare July vs August only if both months are present as sprint records with task history. Right now the project snapshot shows the active August sprint but no completed historical sprint data for comparison, so I cannot compare them accurately yet.";
+        }
         return "I can compare sprint performance only when previous sprint data exists. Right now the project snapshot only includes the active sprint, so there is no prior sprint to compare against yet.";
       }
 
