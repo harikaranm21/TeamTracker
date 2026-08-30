@@ -98,6 +98,11 @@ export function ProjectAssistant({
         due_date: string | null;
       }
     | {
+        kind: "task-assign";
+        taskId: number;
+        assigneeId: number;
+      }
+    | {
         kind: "month-create";
         name: string;
         start_date: string;
@@ -170,6 +175,11 @@ export function ProjectAssistant({
         sprintId: number | null;
         description: string;
         due_date: string | null;
+      }
+    | {
+        kind: "task-assign";
+        taskId: number;
+        assigneeId: number;
       }
     | {
         kind: "month-create";
@@ -290,10 +300,67 @@ export function ProjectAssistant({
     return null;
   };
 
+  const getRecentTaskReference = (message: string): Task | null => {
+    const lower = message.toLowerCase();
+
+    const explicitTitle =
+      getQuotedText(message) ??
+      (lower.includes("this task")
+        ? null
+        : message
+            .replace(/.*?(?:assign|update|edit|move|rename)\s+/i, "")
+            .replace(/\s+(?:to|for|in|on|with)\s+.*$/i, "")
+            .trim());
+
+    if (explicitTitle && explicitTitle.length > 1) {
+      const match = tasks.find(
+        (task) => normalizeName(task.title) === normalizeName(explicitTitle),
+      );
+      if (match) return match;
+    }
+
+    for (let i = messages.length - 1; i >= 0; i -= 1) {
+      const candidate = messages[i];
+      if (candidate.sender !== "assistant") continue;
+      const createdMatch = candidate.text.match(/Task created:\s+"([^"]+)"/i);
+      if (createdMatch) {
+        const latest = tasks.find(
+          (task) => normalizeName(task.title) === normalizeName(createdMatch[1]),
+        );
+        if (latest) return latest;
+      }
+    }
+
+    return null;
+  };
+
   const parseMutationProposal = (message: string): PendingMutation | null => {
     if (!canWrite) return null;
 
     const lower = message.toLowerCase();
+
+    if (
+      (/assign|move/.test(lower) && /task/.test(lower)) ||
+      /assign this task/.test(lower) ||
+      /assign .* task/.test(lower)
+    ) {
+      const task = getRecentTaskReference(message);
+      const assigneeNameMatch =
+        message.match(/(?:assign|move)\s+(?:this\s+task|[^\n]+?)\s+(?:to|into|for)\s+([^,\n]+)/i) ??
+        message.match(/assigned to\s+([^,\n]+)/i) ??
+        message.match(/for\s+([^,\n]+?)(?:\s+in\s+|\s+with\s+|$)/i);
+      const assignee = assigneeNameMatch
+        ? findMemberByName(assigneeNameMatch[1])
+        : undefined;
+
+      if (!task || !assignee) return null;
+
+      return {
+        kind: "task-assign",
+        taskId: task.id,
+        assigneeId: assignee.id,
+      };
+    }
 
     if (
       (/create|add/.test(lower) && /task/.test(lower)) ||
@@ -414,6 +481,14 @@ export function ProjectAssistant({
       });
       await Promise.resolve(onRefresh?.());
       return `Task created: "${created.title}"${mutation.assigneeId ? ` for ${members.find((member) => member.id === mutation.assigneeId)?.name ?? "the selected member"}` : ""}${mutation.teamId ? ` in ${teams.find((team) => team.id === mutation.teamId)?.name ?? "the selected team"}` : ""}.`;
+    }
+
+    if (mutation.kind === "task-assign") {
+      const updated = await api.updateTask(mutation.taskId, {
+        assignee_id: mutation.assigneeId,
+      });
+      await Promise.resolve(onRefresh?.());
+      return `Assigned "${updated.title}" to ${members.find((member) => member.id === mutation.assigneeId)?.name ?? "the selected member"}.`;
     }
 
     if (mutation.kind === "month-create") {
@@ -788,11 +863,13 @@ export function ProjectAssistant({
       const summary =
         mutationProposal.kind === "task-create"
           ? `I found a task named "${mutationProposal.title}"${mutationProposal.assigneeId ? ` for ${members.find((member) => member.id === mutationProposal.assigneeId)?.name ?? "the selected member"}` : ""}${mutationProposal.teamId ? ` in ${teams.find((team) => team.id === mutationProposal.teamId)?.name ?? "the selected team"}` : ""}. Do you want me to create it?`
-          : mutationProposal.kind === "month-create"
-            ? `I found a new month named "${mutationProposal.name}". Do you want me to create it?`
-            : mutationProposal.kind === "team-create"
-              ? `I found a new team named "${mutationProposal.name}". Do you want me to create it?`
-              : `I found that ${members.find((member) => member.id === mutationProposal.memberId)?.name ?? "the selected member"} should be moved to ${teams.find((team) => team.id === mutationProposal.teamId)?.name ?? "the selected team"}. Do you want me to assign them?`;
+          : mutationProposal.kind === "task-assign"
+            ? `I found task "${tasks.find((task) => task.id === mutationProposal.taskId)?.title ?? "the selected task"}" and I can assign it to ${members.find((member) => member.id === mutationProposal.assigneeId)?.name ?? "the selected member"}. Do you want me to proceed?`
+            : mutationProposal.kind === "month-create"
+              ? `I found a new month named "${mutationProposal.name}". Do you want me to create it?`
+              : mutationProposal.kind === "team-create"
+                ? `I found a new team named "${mutationProposal.name}". Do you want me to create it?`
+                : `I found that ${members.find((member) => member.id === mutationProposal.memberId)?.name ?? "the selected member"} should be moved to ${teams.find((team) => team.id === mutationProposal.teamId)?.name ?? "the selected team"}. Do you want me to assign them?`;
 
       setPendingMutation(mutationProposal);
       setMessages((prev) => [
