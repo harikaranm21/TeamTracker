@@ -577,6 +577,35 @@ export function ProjectAssistant({
       return `${summary.activeSprint ? `Current sprint: ${summary.activeSprint.name}.` : "Current sprint: no sprint selected."} Previous completed sprint: ${previousSprint.name}. Completed tasks: ${previousDone} in ${previousSprint.name} vs ${summary.done} in the current sprint. Open tasks: ${previousOpen} in ${previousSprint.name} vs ${summary.open} in the current sprint.`;
     }
 
+    if (
+      (q.includes("can you compare") ||
+        q.includes("compare august") ||
+        q.includes("compare july") ||
+        q.includes("compare august and july") ||
+        q.includes("compare july and august")) &&
+      (q.includes("august") || q.includes("july") || q.includes("sprint") || q.includes("month"))
+    ) {
+      const historicalSprints = sprints
+        .filter((sprint) => sprint.status === "completed")
+        .slice()
+        .sort(
+          (a, b) =>
+            new Date(a.end_date ?? "").getTime() -
+            new Date(b.end_date ?? "").getTime(),
+        );
+
+      if (historicalSprints.length === 0) {
+        return "I can compare July vs August only if both months are present as sprint records with task history. Right now the project snapshot shows the active August sprint but no completed historical sprint data for comparison, so I cannot compare them accurately yet.";
+      }
+
+      const previousSprint = historicalSprints[historicalSprints.length - 1];
+      const previousTasks = tasks.filter((task) => task.sprint_id === previousSprint.id);
+      const previousDone = previousTasks.filter((task) => task.status === "done").length;
+      const previousOpen = previousTasks.filter((task) => task.status !== "done").length;
+
+      return `${summary.activeSprint ? `Current sprint: ${summary.activeSprint.name}.` : "Current sprint: no sprint selected."} Previous completed sprint: ${previousSprint.name}. Completed tasks: ${previousDone} in ${previousSprint.name} vs ${summary.done} in the current sprint. Open tasks: ${previousOpen} in ${previousSprint.name} vs ${summary.open} in the current sprint.`;
+    }
+
     if (q.includes("member") && (q.includes("list") || q.includes("names"))) {
       return members.map((member) => member.name).join(", ");
     }
@@ -737,6 +766,26 @@ export function ProjectAssistant({
           id: Date.now() + 1,
           sender: "assistant",
           text: summary,
+        },
+      ]);
+      return;
+    }
+
+    const localReply = generateAnswer(trimmed);
+    const shouldUseLocalReply =
+      /can you (create|add)|are you capable of creating|capable of creating|compare august|compare july|compare .*sprint|compare .*month/.test(
+        lower,
+      ) ||
+      (lower.includes("can you") && lower.includes("task")) ||
+      (lower.includes("compare") && (lower.includes("sprint") || lower.includes("month")));
+
+    if (shouldUseLocalReply) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: Date.now() + 1,
+          sender: "assistant",
+          text: normalizeAssistantText(localReply),
         },
       ]);
       return;

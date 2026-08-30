@@ -102,10 +102,12 @@ User question: ${message}
 
 Rules:
 - Keep the answer concise, practical, and grounded in the project data.
+- If the user asks whether the assistant can create tasks, respond based on the current access and the confirmation workflow: for read-only users, say the assistant can help prepare the task but cannot execute it; for editor/admin users, say it can help create tasks after confirmation.
 - If asked for workload, use task counts and ownership.
 - If asked for sprint health, mention open vs done tasks and overdue items.
-- If the user asks to compare sprint performance or month-over-month trends and there are no completed historical sprints in the data, respond: "I can compare sprint performance only when previous sprint data exists. Right now the project snapshot only includes the active sprint, so there is no prior sprint to compare against yet."
-- Do not invent previous sprint metrics or claim historical comparisons when the dataset has only the active sprint.`;
+- If the user asks to compare sprint performance or month-over-month trends and there are no completed historical sprints in the data, respond exactly: "I can compare sprint performance only when previous sprint data exists. Right now the project snapshot only includes the active sprint, so there is no prior sprint to compare against yet."
+- Do not invent previous sprint metrics or claim historical comparisons when the dataset has only the active sprint.
+- Never claim that the assistant cannot create tasks when it is allowed to help create the task request and ask for confirmation first.`;
 
   let lastError: string | null = null;
 
