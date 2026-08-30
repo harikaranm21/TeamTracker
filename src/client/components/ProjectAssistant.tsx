@@ -103,6 +103,13 @@ export function ProjectAssistant({
         assigneeId: number;
       }
     | {
+        kind: "task-update";
+        taskId: number;
+        title?: string;
+        due_date?: string | null;
+        status?: Task["status"];
+      }
+    | {
         kind: "month-create";
         name: string;
         start_date: string;
@@ -182,6 +189,13 @@ export function ProjectAssistant({
         assigneeId: number;
       }
     | {
+        kind: "task-update";
+        taskId: number;
+        title?: string;
+        due_date?: string | null;
+        status?: Task["status"];
+      }
+    | {
         kind: "month-create";
         name: string;
         start_date: string;
@@ -222,7 +236,10 @@ export function ProjectAssistant({
     const direct = message
       .replace(/.*?(?:create|add)\s+(?:a\s+)?task(?:\s+named)?\s+/i, "")
       .replace(/^named\s+/i, "")
-      .replace(/\s+(?:assigned\s+to|for|with|in|on|due)\s+.*$/i, "")
+      .replace(
+        /\s+(?:and\s+)?(?:assign(?:ed)?(?:\s+it)?\s+to|for|with|in|on|due)\s+.*$/i,
+        "",
+      )
       .replace(/[.?!]+$/g, "")
       .trim();
 
@@ -325,7 +342,8 @@ export function ProjectAssistant({
       const createdMatch = candidate.text.match(/Task created:\s+"([^"]+)"/i);
       if (createdMatch) {
         const latest = tasks.find(
-          (task) => normalizeName(task.title) === normalizeName(createdMatch[1]),
+          (task) =>
+            normalizeName(task.title) === normalizeName(createdMatch[1]),
         );
         if (latest) return latest;
       }
@@ -340,13 +358,72 @@ export function ProjectAssistant({
     const lower = message.toLowerCase();
 
     if (
+      /(?:rename|retitle|change .* title|update .* title)/.test(lower) ||
+      /(?:update|change|set) .*due date|(?:update|change|set) .*deadline/.test(
+        lower,
+      ) ||
+      /(?:change|update|set) .*status/.test(lower)
+    ) {
+      const task = getRecentTaskReference(message);
+      if (!task) return null;
+
+      const renameMatch = message.match(
+        /(?:rename\s+(?:this\s+)?task|retitle|change\s+(?:this\s+)?task(?:\s+title)?|update\s+(?:this\s+)?task(?:\s+title)?)\s+to\s+(.+?)[.!?]?$/i,
+      );
+      if (renameMatch?.[1]) {
+        return {
+          kind: "task-update",
+          taskId: task.id,
+          title: renameMatch[1].trim(),
+        };
+      }
+
+      const dueDateMatch = message.match(
+        /(?:due\s+date|deadline)\s+(?:to|as|on)\s+(.+?)[.!?]?$/i,
+      );
+      if (dueDateMatch?.[1]) {
+        const dateText = dueDateMatch[1].trim();
+        const parsedDate =
+          parseDueDate(dateText) ??
+          (/^\d{4}-\d{2}-\d{2}$/.test(dateText)
+            ? dateText
+            : (() => {
+                const date = new Date(dateText);
+                return Number.isNaN(date.getTime())
+                  ? null
+                  : date.toISOString().slice(0, 10);
+              })());
+        if (parsedDate) {
+          return { kind: "task-update", taskId: task.id, due_date: parsedDate };
+        }
+      }
+
+      const statusMatch = message.match(
+        /status\s+(?:to|as)\s+(to\s*do|todo|in\s*progress|done|complete(?:d)?)/i,
+      );
+      if (statusMatch?.[1]) {
+        const requestedStatus = statusMatch[1]
+          .toLowerCase()
+          .replace(/\s+/g, "_");
+        const status = requestedStatus.startsWith("complete")
+          ? "done"
+          : requestedStatus === "in_progress"
+            ? "in_progress"
+            : "todo";
+        return { kind: "task-update", taskId: task.id, status };
+      }
+    }
+
+    if (
       (/assign|move/.test(lower) && /task/.test(lower)) ||
       /assign this task/.test(lower) ||
       /assign .* task/.test(lower)
     ) {
       const task = getRecentTaskReference(message);
       const assigneeNameMatch =
-        message.match(/(?:assign|move)\s+(?:this\s+task|[^\n]+?)\s+(?:to|into|for)\s+([^,\n]+)/i) ??
+        message.match(
+          /(?:assign|move)\s+(?:this\s+task|[^\n]+?)\s+(?:to|into|for)\s+([^,\n]+)/i,
+        ) ??
         message.match(/assigned to\s+([^,\n]+)/i) ??
         message.match(/for\s+([^,\n]+?)(?:\s+in\s+|\s+with\s+|$)/i);
       const assignee = assigneeNameMatch
@@ -370,7 +447,7 @@ export function ProjectAssistant({
       if (!title) return null;
 
       const assigneeNameMatch =
-        message.match(/assigned to\s+([^,\n]+)/i) ??
+        message.match(/assign(?:ed)?\s+(?:it\s+)?to\s+([^,\n]+)/i) ??
         message.match(/for\s+([^,\n]+?)(?:\s+in\s+|\s+with\s+|$)/i);
       const assigneeId = assigneeNameMatch
         ? (findMemberByName(assigneeNameMatch[1])?.id ?? null)
@@ -489,6 +566,19 @@ export function ProjectAssistant({
       });
       await Promise.resolve(onRefresh?.());
       return `Assigned "${updated.title}" to ${members.find((member) => member.id === mutation.assigneeId)?.name ?? "the selected member"}.`;
+    }
+
+    if (mutation.kind === "task-update") {
+      const updated = await api.updateTask(mutation.taskId, {
+        title: mutation.title,
+        due_date: mutation.due_date,
+        status: mutation.status,
+      });
+      await Promise.resolve(onRefresh?.());
+      if (mutation.title) return `Renamed the task to "${updated.title}".`;
+      if (mutation.due_date)
+        return `Updated "${updated.title}" due date to ${formatDate(updated.due_date)}.`;
+      return `Updated "${updated.title}" status to ${getStatusLabel(updated.status)}.`;
     }
 
     if (mutation.kind === "month-create") {
@@ -865,11 +955,13 @@ export function ProjectAssistant({
           ? `I found a task named "${mutationProposal.title}"${mutationProposal.assigneeId ? ` for ${members.find((member) => member.id === mutationProposal.assigneeId)?.name ?? "the selected member"}` : ""}${mutationProposal.teamId ? ` in ${teams.find((team) => team.id === mutationProposal.teamId)?.name ?? "the selected team"}` : ""}. Do you want me to create it?`
           : mutationProposal.kind === "task-assign"
             ? `I found task "${tasks.find((task) => task.id === mutationProposal.taskId)?.title ?? "the selected task"}" and I can assign it to ${members.find((member) => member.id === mutationProposal.assigneeId)?.name ?? "the selected member"}. Do you want me to proceed?`
-            : mutationProposal.kind === "month-create"
-              ? `I found a new month named "${mutationProposal.name}". Do you want me to create it?`
-              : mutationProposal.kind === "team-create"
-                ? `I found a new team named "${mutationProposal.name}". Do you want me to create it?`
-                : `I found that ${members.find((member) => member.id === mutationProposal.memberId)?.name ?? "the selected member"} should be moved to ${teams.find((team) => team.id === mutationProposal.teamId)?.name ?? "the selected team"}. Do you want me to assign them?`;
+            : mutationProposal.kind === "task-update"
+              ? `I found task "${tasks.find((task) => task.id === mutationProposal.taskId)?.title ?? "the selected task"}" and can ${mutationProposal.title ? `rename it to "${mutationProposal.title}"` : mutationProposal.due_date ? `set its due date to ${formatDate(mutationProposal.due_date)}` : `change its status to ${getStatusLabel(mutationProposal.status ?? "todo")}`}. Do you want me to proceed?`
+              : mutationProposal.kind === "month-create"
+                ? `I found a new month named "${mutationProposal.name}". Do you want me to create it?`
+                : mutationProposal.kind === "team-create"
+                  ? `I found a new team named "${mutationProposal.name}". Do you want me to create it?`
+                  : `I found that ${members.find((member) => member.id === mutationProposal.memberId)?.name ?? "the selected member"} should be moved to ${teams.find((team) => team.id === mutationProposal.teamId)?.name ?? "the selected team"}. Do you want me to assign them?`;
 
       setPendingMutation(mutationProposal);
       setMessages((prev) => [
