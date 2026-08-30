@@ -38,6 +38,7 @@ import { AdminPanel } from "./components/AdminPanel";
 import { LoginPage } from "./components/LoginPage";
 import { CalendarView } from "./components/CalendarView";
 import { ChangePasswordDialog } from "./components/ChangePasswordDialog";
+import { ProjectAssistant } from "./components/ProjectAssistant";
 import { useAuth } from "./hooks/useAuth";
 import { useConfirm } from "./hooks/useConfirm";
 import type {
@@ -514,8 +515,7 @@ export default function App(): React.ReactElement {
                       Task Board
                     </Text>
 
-                    <Flex align="center" gap="2" wrap="wrap" className="tt-toolbar-group">
-                      {/* Month filter */}
+                    <Flex align="center" gap="2" wrap="wrap" style={{ flex: 1, minWidth: 0 }}>
                       <Flex align="center" gap="2" className="tt-toolbar-filter">
                         <Text size="2" color="gray" style={{ flexShrink: 0 }}>
                           Month:
@@ -590,12 +590,7 @@ export default function App(): React.ReactElement {
                       )}
                     </Flex>
 
-                    {/* Search bar */}
-                    <Flex
-                      align="center"
-                      gap="2"
-                      className="tt-search-wrap"
-                    >
+                    <Flex align="center" gap="2" className="tt-search-wrap">
                       <MagnifyingGlass
                         size={15}
                         style={{ color: "var(--gray-9)", flexShrink: 0 }}
@@ -630,53 +625,66 @@ export default function App(): React.ReactElement {
                       </Button>
                     )}
                   </Flex>
-                  <Box style={{ flex: 1, overflow: "hidden" }}>
-                    <KanbanBoard
-                      tasks={(() => {
-                        // Apply month filter first, then search filter
-                        let filtered =
-                          boardSprintFilter != null
-                            ? tasks.filter(
-                                (t) => t.sprint_id === boardSprintFilter,
-                              )
-                            : tasks;
-                        if (isAdmin && boardTeamFilter != null) {
-                          const teamMemberIds = new Set(
-                            members
-                              .filter(
-                                (member) => member.team_id === boardTeamFilter,
-                              )
-                              .map((member) => member.id),
-                          );
-                          filtered = filtered.filter(
-                            (task) =>
-                              task.team_id === boardTeamFilter ||
-                              (task.team_id == null &&
-                                task.assignee_id != null &&
-                                teamMemberIds.has(task.assignee_id)),
-                          );
-                        }
-                        if (searchQuery) {
-                          const q = searchQuery.toLowerCase();
-                          filtered = filtered.filter(
-                            (t) =>
-                              t.title.toLowerCase().includes(q) ||
-                              t.description?.toLowerCase().includes(q) ||
-                              t.labels?.toLowerCase().includes(q) ||
-                              t.assignee_name?.toLowerCase().includes(q),
-                          );
-                        }
-                        return filtered;
-                      })()}
-                      members={boardMembers}
-                      isEditor={canManageTasks}
-                      canDelete={isEditor}
-                      onEditTask={openEditTask}
-                      onDeleteTask={handleDeleteTask}
-                      onMoveTask={handleMoveTask}
-                      onCreateTask={openCreateTask}
+
+                  <Flex gap="3" align="stretch" style={{ flex: 1, minHeight: 0, overflow: "hidden" }}>
+                    <Box style={{ flex: 1, minWidth: 0, overflow: "hidden" }}>
+                      <KanbanBoard
+                        tasks={(() => {
+                          // Apply month filter first, then search filter
+                          let filtered =
+                            boardSprintFilter != null
+                              ? tasks.filter(
+                                  (t) => t.sprint_id === boardSprintFilter,
+                                )
+                              : tasks;
+                          if (isAdmin && boardTeamFilter != null) {
+                            const teamMemberIds = new Set(
+                              members
+                                .filter(
+                                  (member) => member.team_id === boardTeamFilter,
+                                )
+                                .map((member) => member.id),
+                            );
+                            filtered = filtered.filter(
+                              (task) =>
+                                task.team_id === boardTeamFilter ||
+                                (task.team_id == null &&
+                                  task.assignee_id != null &&
+                                  teamMemberIds.has(task.assignee_id)),
+                            );
+                          }
+                          if (searchQuery) {
+                            const q = searchQuery.toLowerCase();
+                            filtered = filtered.filter(
+                              (t) =>
+                                t.title.toLowerCase().includes(q) ||
+                                t.description?.toLowerCase().includes(q) ||
+                                t.labels?.toLowerCase().includes(q) ||
+                                t.assignee_name?.toLowerCase().includes(q),
+                            );
+                          }
+                          return filtered;
+                        })()}
+                        members={boardMembers}
+                        isEditor={canManageTasks}
+                        canDelete={isEditor}
+                        onEditTask={openEditTask}
+                        onDeleteTask={handleDeleteTask}
+                        onMoveTask={handleMoveTask}
+                        onCreateTask={openCreateTask}
+                      />
+                    </Box>
+
+                    <ProjectAssistant
+                      tasks={tasks}
+                      members={members}
+                      sprints={sprints}
+                      teams={teams}
+                      currentUser={user}
+                      activeSprintId={boardSprintFilter}
+                      activeTeamId={boardTeamFilter}
                     />
-                  </Box>
+                  </Flex>
                 </Box>
               )}
 

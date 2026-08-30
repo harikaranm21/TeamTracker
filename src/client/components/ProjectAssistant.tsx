@@ -1,0 +1,257 @@
+/**
+ * ProjectAssistant — lightweight in-app project chat helper.
+ * Uses the current task, member, sprint, and team context to answer common project questions.
+ * No external API required; works fully free and offline.
+ */
+import React, { useMemo, useState } from "react";
+import { Box, Flex, Text, TextArea, Button } from "@radix-ui/themes";
+import { Sparkle, ArrowUpRight } from "@phosphor-icons/react";
+import type { Member, Sprint, Task, Team } from "../../shared/types";
+
+interface ProjectAssistantProps {
+  tasks: Task[];
+  members: Member[];
+  sprints: Sprint[];
+  teams: Team[];
+  currentUser?: { username?: string };
+  activeSprintId?: number | null;
+  activeTeamId?: number | null;
+}
+
+interface ChatMessage {
+  id: number;
+  sender: "assistant" | "user";
+  text: string;
+}
+
+function formatDate(date?: string | null): string {
+  if (!date) return "No date";
+  const d = new Date(date);
+  if (Number.isNaN(d.getTime())) return "No date";
+  return d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+}
+
+function getStatusLabel(status: string): string {
+  const labels: Record<string, string> = {
+    todo: "To Do",
+    in_progress: "In Progress",
+    done: "Done",
+  };
+  return labels[status] ?? status;
+}
+
+export function ProjectAssistant({
+  tasks,
+  members,
+  sprints,
+  teams,
+  currentUser,
+  activeSprintId,
+  activeTeamId,
+}: ProjectAssistantProps): React.ReactElement {
+  const [input, setInput] = useState("");
+  const [messages, setMessages] = useState<ChatMessage[]>([
+    {
+      id: 1,
+      sender: "assistant",
+      text: `Hi${currentUser?.username ? ` ${currentUser.username}` : ""}! I can help with your sprint status, ownership, workload, and task health. Try: “How many tasks are open?” or “Who has the most work?”`,
+    },
+  ]);
+
+  const summary = useMemo(() => {
+    const total = tasks.length;
+    const open = tasks.filter((t) => t.status !== "done").length;
+    const done = tasks.filter((t) => t.status === "done").length;
+    const overdue = tasks.filter((t) => {
+      if (!t.due_date) return false;
+      const due = new Date(t.due_date);
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      return due < today && t.status !== "done";
+    }).length;
+
+    const byMember = members.map((member) => ({
+      ...member,
+      count: tasks.filter((task) => task.assignee_id === member.id).length,
+    }));
+
+    const topMember = [...byMember].sort((a, b) => b.count - a.count)[0];
+    const activeSprint = activeSprintId
+      ? sprints.find((s) => s.id === activeSprintId)
+      : sprints.find((s) => s.status === "active") ?? sprints[0];
+    const activeTeam = activeTeamId
+      ? teams.find((t) => t.id === activeTeamId)
+      : teams[0];
+
+    return {
+      total,
+      open,
+      done,
+      overdue,
+      topMember,
+      activeSprint,
+      activeTeam,
+      byMember,
+    };
+  }, [tasks, members, sprints, teams, activeSprintId, activeTeamId]);
+
+  const generateAnswer = (question: string): string => {
+    const q = question.toLowerCase();
+
+    if (q.includes("help") || q.includes("what can you do")) {
+      return "I can summarize the project using your current tasks, members, sprints, and team data. Try asking: “How many tasks are open?”, “Who has the most work?”, “What is due soon?”, or “Show project status.”";
+    }
+
+    if (q.includes("how many") && (q.includes("task") || q.includes("work"))) {
+      const byStatus = ["todo", "in_progress", "done"].map((status) => {
+        const count = tasks.filter((t) => t.status === status).length;
+        return `${getStatusLabel(status)}: ${count}`;
+      });
+      return `Current project summary: ${summary.total} total tasks. ${byStatus.join("; ")}.`;
+    }
+
+    if (q.includes("open") || q.includes("pending")) {
+      return `There are ${summary.open} open tasks right now. ${summary.overdue} tasks are overdue and need attention.`;
+    }
+
+    if (q.includes("overdue") || q.includes("due soon") || q.includes("due")) {
+      const dueSoon = tasks
+        .filter((task) => task.due_date && task.status !== "done")
+        .slice()
+        .sort((a, b) => new Date(a.due_date ?? "").getTime() - new Date(b.due_date ?? "").getTime())
+        .slice(0, 3);
+
+      if (dueSoon.length === 0) {
+        return "No due dates are currently coming up for active tasks.";
+      }
+
+      return dueSoon
+        .map((task) => `${task.title} (${formatDate(task.due_date)})`)
+        .join("; ");
+    }
+
+    if (q.includes("who has") || q.includes("most work") || q.includes("workload") || q.includes("member")) {
+      const topThree = [...summary.byMember]
+        .sort((a, b) => b.count - a.count)
+        .slice(0, 3);
+
+      if (topThree.length === 0) {
+        return "No members are assigned yet.";
+      }
+
+      return topThree
+        .map((member) => `${member.name}: ${member.count} tasks`)
+        .join("; ");
+    }
+
+    if (q.includes("project status") || q.includes("status")) {
+      return `Project status: ${summary.total} tasks total, ${summary.open} open, ${summary.done} completed, and ${summary.overdue} overdue. ${summary.activeSprint ? `Current sprint: ${summary.activeSprint.name}.` : "No sprint selected."} ${summary.activeTeam ? `Current team: ${summary.activeTeam.name}.` : ""}`.trim();
+    }
+
+    if (q.includes("member") && (q.includes("list") || q.includes("names"))) {
+      return members.map((member) => member.name).join(", ");
+    }
+
+    if (q.includes("sprint") || q.includes("month")) {
+      return summary.activeSprint
+        ? `Current sprint/month: ${summary.activeSprint.name}. Start: ${formatDate(summary.activeSprint.start_date)}. End: ${formatDate(summary.activeSprint.end_date)}.`
+        : "No sprint data is currently selected.";
+    }
+
+    if (q.includes("team")) {
+      return summary.activeTeam
+        ? `Active team: ${summary.activeTeam.name}.` + (teams.length > 1 ? ` Total teams: ${teams.length}.` : "")
+        : "No team is selected right now.";
+    }
+
+    return "I can summarize the project, workload, due dates, sprint status, and team activity. Ask about open tasks, overdue items, member workload, or sprint health.";
+  };
+
+  const handleSend = (): void => {
+    const trimmed = input.trim();
+    if (!trimmed) return;
+
+    const userMsg: ChatMessage = { id: Date.now(), sender: "user", text: trimmed };
+    const assistantMsg: ChatMessage = {
+      id: Date.now() + 1,
+      sender: "assistant",
+      text: generateAnswer(trimmed),
+    };
+
+    setMessages((prev) => [...prev, userMsg, assistantMsg]);
+    setInput("");
+  };
+
+  return (
+    <Box className="tt-assistant-panel" style={{
+      width: 340,
+      minWidth: 280,
+      borderRadius: 18,
+      border: "1px solid rgba(148,163,184,0.24)",
+      background: "rgba(255,255,255,0.72)",
+      display: "flex",
+      flexDirection: "column",
+      overflow: "hidden",
+      boxShadow: "0 14px 28px rgba(15, 23, 42, 0.06)",
+    }}>
+      <Flex align="center" gap="2" px="3" py="3" style={{
+        background: "linear-gradient(135deg, rgba(37,99,235,0.08), rgba(124,58,237,0.08))",
+        borderBottom: "1px solid rgba(148,163,184,0.18)",
+      }}>
+        <Box style={{
+          width: 28,
+          height: 28,
+          borderRadius: 10,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          background: "linear-gradient(135deg, var(--blue-9), var(--violet-9))",
+          color: "white",
+        }}>
+          <Sparkle size={14} />
+        </Box>
+        <Text size="3" weight="bold">Project Copilot</Text>
+      </Flex>
+
+      <Box style={{ flex: 1, padding: 12, display: "flex", flexDirection: "column", gap: 10, overflowY: "auto" }}>
+        {messages.map((msg) => (
+          <Flex
+            key={msg.id}
+            justify={msg.sender === "assistant" ? "flex-start" : "flex-end"}
+          >
+            <Box
+              style={{
+                maxWidth: "88%",
+                background: msg.sender === "assistant" ? "rgba(241,245,249,0.9)" : "linear-gradient(135deg, var(--blue-9), var(--violet-9))",
+                color: msg.sender === "assistant" ? "var(--gray-12)" : "white",
+                borderRadius: 14,
+                padding: "10px 12px",
+                border: msg.sender === "assistant" ? "1px solid rgba(148,163,184,0.18)" : "none",
+                boxShadow: msg.sender === "assistant" ? "0 6px 14px rgba(15, 23, 42, 0.04)" : "0 10px 18px rgba(59,130,246,0.18)",
+              }}
+            >
+              <Text size="2" style={{ whiteSpace: "pre-wrap", lineHeight: 1.5 }}>
+                {msg.text}
+              </Text>
+            </Box>
+          </Flex>
+        ))}
+      </Box>
+
+      <Box p="3" pt="0">
+        <TextArea
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          placeholder="Ask about tasks, members, or sprint health..."
+          style={{ minHeight: 80, resize: "vertical", borderRadius: 12 }}
+        />
+        <Flex justify="end" mt="2">
+          <Button onClick={handleSend} size="2" style={{ borderRadius: 10 }}>
+            Ask
+            <ArrowUpRight size={14} style={{ marginLeft: 6 }} />
+          </Button>
+        </Flex>
+      </Box>
+    </Box>
+  );
+}
