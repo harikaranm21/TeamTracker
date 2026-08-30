@@ -55,37 +55,43 @@ export function TaskCard({
     >
       <Flex direction="column" gap="2">
         <Flex justify="between" align="start" gap="1">
-          <Text size="2" weight="medium" style={{ flex: 1, lineHeight: "1.4" }}>
+          <Text
+            size="2"
+            weight="medium"
+            style={{ flex: 1, lineHeight: "1.4", color: "var(--gray-12)" }}
+          >
             {task.title}
           </Text>
           {isEditor && (
             <Flex gap="1" style={{ flexShrink: 0 }}>
               <IconButton
-                  size="1"
-                  variant="ghost"
-                  color="gray"
-                  title="Edit task"
-                  aria-label="Edit task"
-                  onClick={() => onEdit(task)}
-                >
-                  <PencilSimple size={13} />
-              </IconButton>
-              {canDelete && <IconButton
                 size="1"
                 variant="ghost"
-                color="red"
-                title="Delete task"
-                aria-label="Delete task"
-                onClick={() => onDelete(task.id)}
+                color="gray"
+                title="Edit task"
+                aria-label="Edit task"
+                onClick={() => onEdit(task)}
               >
-                <Trash size={13} />
-              </IconButton>}
+                <PencilSimple size={13} />
+              </IconButton>
+              {canDelete && (
+                <IconButton
+                  size="1"
+                  variant="ghost"
+                  color="red"
+                  title="Delete task"
+                  aria-label="Delete task"
+                  onClick={() => onDelete(task.id)}
+                >
+                  <Trash size={13} />
+                </IconButton>
+              )}
             </Flex>
           )}
         </Flex>
 
         {task.description && (
-          <Text size="1" color="gray" style={{ lineHeight: "1.4" }}>
+          <Text size="1" color="gray" style={{ lineHeight: "1.45" }}>
             {task.description.length > 80
               ? task.description.slice(0, 80) + "…"
               : task.description}
@@ -97,6 +103,7 @@ export function TaskCard({
             size="1"
             color={PRIORITY_COLORS[task.priority] ?? "gray"}
             variant="soft"
+            style={{ textTransform: "capitalize" }}
           >
             {task.priority}
           </Badge>
@@ -108,7 +115,7 @@ export function TaskCard({
         </Flex>
 
         {task.assignee_name && (
-          <Flex align="center" gap="1">
+          <Flex align="center" gap="2" style={{ minHeight: 24 }}>
             <Box
               style={{
                 width: 20,
@@ -119,6 +126,7 @@ export function TaskCard({
                 alignItems: "center",
                 justifyContent: "center",
                 flexShrink: 0,
+                boxShadow: "0 0 0 2px rgba(255,255,255,0.8)",
               }}
             >
               <Text
@@ -128,18 +136,13 @@ export function TaskCard({
                 {task.assignee_name[0].toUpperCase()}
               </Text>
             </Box>
-            <Text size="1" color="gray">
+            <Text size="1" color="gray" style={{ flex: 1 }}>
               {task.assignee_name}
             </Text>
             {task.sprint_name && (
-              <>
-                <Text size="1" color="gray">
-                  ·
-                </Text>
-                <Text size="1" color="gray">
-                  {task.sprint_name}
-                </Text>
-              </>
+              <Text size="1" color="gray">
+                {task.sprint_name}
+              </Text>
             )}
           </Flex>
         )}

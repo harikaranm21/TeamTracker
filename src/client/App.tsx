@@ -349,7 +349,8 @@ export default function App(): React.ReactElement {
         style={{
           width: 220,
           flexShrink: 0,
-          background: "linear-gradient(180deg, rgba(241,245,249,0.98), rgba(230,236,245,0.96))",
+          background:
+            "linear-gradient(180deg, rgba(241,245,249,0.98), rgba(230,236,245,0.96))",
           borderRight: "1px solid rgba(148, 163, 184, 0.28)",
           display: "flex",
           flexDirection: "column",
@@ -368,7 +369,8 @@ export default function App(): React.ReactElement {
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
-              background: "linear-gradient(135deg, var(--blue-9), var(--violet-9))",
+              background:
+                "linear-gradient(135deg, var(--blue-9), var(--violet-9))",
               boxShadow: "0 12px 26px rgba(37, 99, 235, 0.22)",
             }}
           >
@@ -384,6 +386,8 @@ export default function App(): React.ReactElement {
         {visibleNav.map((item) => (
           <Button
             key={item.id}
+            className="tt-nav-button"
+            data-active={activeTab === item.id}
             variant={activeTab === item.id ? "solid" : "ghost"}
             color={activeTab === item.id ? "accent" : "gray"}
             size="2"
@@ -471,225 +475,234 @@ export default function App(): React.ReactElement {
           flexDirection: "column",
         }}
       >
-        <Box className="tt-main-inner" style={{ width: "100%", maxWidth: 1560, margin: "0 auto", display: "flex", flexDirection: "column", flex: 1 }}>
-        {loading ? (
-          <Flex align="center" justify="center" style={{ flex: 1 }}>
-            <Text color="gray">Loading…</Text>
-          </Flex>
-        ) : (
-          <>
-            {activeTab === "board" && (
-              <Box
-                className="tt-board"
-                style={{
-                  flex: 1,
-                  display: "flex",
-                  flexDirection: "column",
-                  overflow: "hidden",
-                }}
-              >
-                <Flex
-                  justify="between"
-                  align="center"
-                  mb="3"
-                  gap="3"
-                  wrap="wrap"
+        <Box
+          className="tt-main-inner"
+          style={{
+            width: "100%",
+            maxWidth: 1560,
+            margin: "0 auto",
+            display: "flex",
+            flexDirection: "column",
+            flex: 1,
+          }}
+        >
+          {loading ? (
+            <Flex align="center" justify="center" style={{ flex: 1 }}>
+              <Text color="gray">Loading…</Text>
+            </Flex>
+          ) : (
+            <>
+              {activeTab === "board" && (
+                <Box
+                  className="tt-board"
+                  style={{
+                    flex: 1,
+                    display: "flex",
+                    flexDirection: "column",
+                    overflow: "hidden",
+                  }}
                 >
-                  <Text size="5" weight="bold" style={{ flexShrink: 0 }}>
-                    Task Board
-                  </Text>
-
-                  {/* Month filter */}
-                  <Flex align="center" gap="2" style={{ flexShrink: 0 }}>
-                    <Text size="2" color="gray" style={{ flexShrink: 0 }}>
-                      Month:
-                    </Text>
-                    <Select.Root
-                      value={
-                        boardSprintFilter == null
-                          ? "all"
-                          : String(boardSprintFilter)
-                      }
-                      onValueChange={(val) =>
-                        setBoardSprintFilter(val === "all" ? null : Number(val))
-                      }
-                    >
-                      <Select.Trigger
-                        placeholder="All months"
-                        style={{ minWidth: 150 }}
-                      />
-                      <Select.Content>
-                        <Select.Item value="all">All months</Select.Item>
-                        {[...sprints]
-                          .sort((a, b) =>
-                            b.start_date.localeCompare(a.start_date),
-                          )
-                          .map((s) => (
-                            <Select.Item key={s.id} value={String(s.id)}>
-                              {s.name}
-                            </Select.Item>
-                          ))}
-                      </Select.Content>
-                    </Select.Root>
-                  </Flex>
-
-                  {isAdmin && (
-                    <Flex align="center" gap="2" style={{ flexShrink: 0 }}>
-                      <Text size="2" color="gray" style={{ flexShrink: 0 }}>
-                        Team:
-                      </Text>
-                      <Select.Root
-                        value={
-                          boardTeamFilter == null
-                            ? "all"
-                            : String(boardTeamFilter)
-                        }
-                        onValueChange={(val) =>
-                          setBoardTeamFilter(val === "all" ? null : Number(val))
-                        }
-                      >
-                        <Select.Trigger
-                          placeholder="All teams"
-                          style={{ minWidth: 150 }}
-                        />
-                        <Select.Content>
-                          <Select.Item value="all">All teams</Select.Item>
-                          {[...teams]
-                            .sort((a, b) => a.name.localeCompare(b.name))
-                            .map((team) => (
-                              <Select.Item
-                                key={team.id}
-                                value={String(team.id)}
-                              >
-                                {team.name}
-                              </Select.Item>
-                            ))}
-                        </Select.Content>
-                      </Select.Root>
-                    </Flex>
-                  )}
-
-                  {/* Search bar */}
                   <Flex
+                    className="tt-board-toolbar"
+                    justify="between"
                     align="center"
-                    gap="2"
-                    style={{ flex: 1, maxWidth: 320 }}
+                    mb="3"
+                    gap="3"
+                    wrap="wrap"
                   >
-                    <MagnifyingGlass
-                      size={15}
-                      style={{ color: "var(--gray-9)", flexShrink: 0 }}
-                    />
-                    <input
-                      type="text"
-                      placeholder="Search tasks…"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      style={{
-                        flex: 1,
-                        border: "1px solid var(--gray-a6)",
-                        borderRadius: "var(--radius-2)",
-                        padding: "5px 10px",
-                        fontSize: 13,
-                        background: "var(--color-panel-solid)",
-                        color: "inherit",
-                        outline: "none",
-                      }}
-                    />
-                    {searchQuery && (
+                    <Text size="5" weight="bold" style={{ flexShrink: 0 }}>
+                      Task Board
+                    </Text>
+
+                    <Flex align="center" gap="2" wrap="wrap" className="tt-toolbar-group">
+                      {/* Month filter */}
+                      <Flex align="center" gap="2" className="tt-toolbar-filter">
+                        <Text size="2" color="gray" style={{ flexShrink: 0 }}>
+                          Month:
+                        </Text>
+                        <Select.Root
+                          value={
+                            boardSprintFilter == null
+                              ? "all"
+                              : String(boardSprintFilter)
+                          }
+                          onValueChange={(val) =>
+                            setBoardSprintFilter(
+                              val === "all" ? null : Number(val),
+                            )
+                          }
+                        >
+                          <Select.Trigger
+                            placeholder="All months"
+                            style={{ minWidth: 150 }}
+                          />
+                          <Select.Content>
+                            <Select.Item value="all">All months</Select.Item>
+                            {[...sprints]
+                              .sort((a, b) =>
+                                b.start_date.localeCompare(a.start_date),
+                              )
+                              .map((s) => (
+                                <Select.Item key={s.id} value={String(s.id)}>
+                                  {s.name}
+                                </Select.Item>
+                              ))}
+                          </Select.Content>
+                        </Select.Root>
+                      </Flex>
+
+                      {isAdmin && (
+                        <Flex align="center" gap="2" className="tt-toolbar-filter">
+                          <Text size="2" color="gray" style={{ flexShrink: 0 }}>
+                            Team:
+                          </Text>
+                          <Select.Root
+                            value={
+                              boardTeamFilter == null
+                                ? "all"
+                                : String(boardTeamFilter)
+                            }
+                            onValueChange={(val) =>
+                              setBoardTeamFilter(
+                                val === "all" ? null : Number(val),
+                              )
+                            }
+                          >
+                            <Select.Trigger
+                              placeholder="All teams"
+                              style={{ minWidth: 150 }}
+                            />
+                            <Select.Content>
+                              <Select.Item value="all">All teams</Select.Item>
+                              {[...teams]
+                                .sort((a, b) => a.name.localeCompare(b.name))
+                                .map((team) => (
+                                  <Select.Item
+                                    key={team.id}
+                                    value={String(team.id)}
+                                  >
+                                    {team.name}
+                                  </Select.Item>
+                                ))}
+                            </Select.Content>
+                          </Select.Root>
+                        </Flex>
+                      )}
+                    </Flex>
+
+                    {/* Search bar */}
+                    <Flex
+                      align="center"
+                      gap="2"
+                      className="tt-search-wrap"
+                    >
+                      <MagnifyingGlass
+                        size={15}
+                        style={{ color: "var(--gray-9)", flexShrink: 0 }}
+                      />
+                      <input
+                        type="text"
+                        className="tt-search-field"
+                        placeholder="Search tasks…"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                      />
+                      {searchQuery && (
+                        <Button
+                          size="1"
+                          variant="ghost"
+                          color="gray"
+                          onClick={() => setSearchQuery("")}
+                        >
+                          ✕
+                        </Button>
+                      )}
+                    </Flex>
+
+                    {canManageTasks && (
                       <Button
-                        size="1"
-                        variant="ghost"
-                        color="gray"
-                        onClick={() => setSearchQuery("")}
+                        className="tt-primary-button"
+                        size="2"
+                        title="Create new task"
+                        onClick={() => openCreateTask("todo")}
                       >
-                        ✕
+                        + New Task
                       </Button>
                     )}
                   </Flex>
-
-                  {canManageTasks && (
-                    <Button
-                      size="2"
-                      title="Create new task"
-                      onClick={() => openCreateTask("todo")}
-                    >
-                      + New Task
-                    </Button>
-                  )}
-                </Flex>
-                <Box style={{ flex: 1, overflow: "hidden" }}>
-                  <KanbanBoard
-                    tasks={(() => {
-                      // Apply month filter first, then search filter
-                      let filtered =
-                        boardSprintFilter != null
-                          ? tasks.filter(
-                              (t) => t.sprint_id === boardSprintFilter,
-                            )
-                          : tasks;
-                      if (isAdmin && boardTeamFilter != null) {
-                        const teamMemberIds = new Set(
-                          members
-                            .filter(
-                              (member) => member.team_id === boardTeamFilter,
-                            )
-                            .map((member) => member.id),
-                        );
-                        filtered = filtered.filter(
-                          (task) =>
-                            task.team_id === boardTeamFilter ||
-                            (task.team_id == null &&
-                              task.assignee_id != null &&
-                              teamMemberIds.has(task.assignee_id)),
-                        );
-                      }
-                      if (searchQuery) {
-                        const q = searchQuery.toLowerCase();
-                        filtered = filtered.filter(
-                          (t) =>
-                            t.title.toLowerCase().includes(q) ||
-                            t.description?.toLowerCase().includes(q) ||
-                            t.labels?.toLowerCase().includes(q) ||
-                            t.assignee_name?.toLowerCase().includes(q),
-                        );
-                      }
-                      return filtered;
-                    })()}
-                    members={boardMembers}
-                    isEditor={canManageTasks}
-                    canDelete={isEditor}
-                    onEditTask={openEditTask}
-                    onDeleteTask={handleDeleteTask}
-                    onMoveTask={handleMoveTask}
-                    onCreateTask={openCreateTask}
-                  />
+                  <Box style={{ flex: 1, overflow: "hidden" }}>
+                    <KanbanBoard
+                      tasks={(() => {
+                        // Apply month filter first, then search filter
+                        let filtered =
+                          boardSprintFilter != null
+                            ? tasks.filter(
+                                (t) => t.sprint_id === boardSprintFilter,
+                              )
+                            : tasks;
+                        if (isAdmin && boardTeamFilter != null) {
+                          const teamMemberIds = new Set(
+                            members
+                              .filter(
+                                (member) => member.team_id === boardTeamFilter,
+                              )
+                              .map((member) => member.id),
+                          );
+                          filtered = filtered.filter(
+                            (task) =>
+                              task.team_id === boardTeamFilter ||
+                              (task.team_id == null &&
+                                task.assignee_id != null &&
+                                teamMemberIds.has(task.assignee_id)),
+                          );
+                        }
+                        if (searchQuery) {
+                          const q = searchQuery.toLowerCase();
+                          filtered = filtered.filter(
+                            (t) =>
+                              t.title.toLowerCase().includes(q) ||
+                              t.description?.toLowerCase().includes(q) ||
+                              t.labels?.toLowerCase().includes(q) ||
+                              t.assignee_name?.toLowerCase().includes(q),
+                          );
+                        }
+                        return filtered;
+                      })()}
+                      members={boardMembers}
+                      isEditor={canManageTasks}
+                      canDelete={isEditor}
+                      onEditTask={openEditTask}
+                      onDeleteTask={handleDeleteTask}
+                      onMoveTask={handleMoveTask}
+                      onCreateTask={openCreateTask}
+                    />
+                  </Box>
                 </Box>
-              </Box>
-            )}
+              )}
 
-            {activeTab === "dashboard" && <Dashboard />}
+              {activeTab === "dashboard" && <Dashboard />}
 
-            {activeTab === "sprints" && (
-              <SprintPanel
-                sprints={sprints}
-                isEditor={isEditor}
-                onSprintsChange={loadSprints}
-              />
-            )}
+              {activeTab === "sprints" && (
+                <SprintPanel
+                  sprints={sprints}
+                  isEditor={isEditor}
+                  onSprintsChange={loadSprints}
+                />
+              )}
 
-            {activeTab === "members" && (
-              <MembersPanel
-                members={members}
-                isEditor={isEditor}
-                onMembersChange={loadMembers}
-              />
-            )}
+              {activeTab === "members" && (
+                <MembersPanel
+                  members={members}
+                  isEditor={isEditor}
+                  onMembersChange={loadMembers}
+                />
+              )}
 
-            {activeTab === "admin" && isAdmin && <AdminPanel />}
+              {activeTab === "admin" && isAdmin && <AdminPanel />}
 
-            {activeTab === "calendar" && user && <CalendarView />}
-          </>
-        )}
+              {activeTab === "calendar" && user && <CalendarView />}
+            </>
+          )}
         </Box>
       </Box>
 

@@ -52,7 +52,7 @@ interface StatCardProps {
 
 function StatCard({ label, value, color }: StatCardProps): React.ReactElement {
   return (
-    <Card style={{ flex: 1, minWidth: 130 }}>
+    <Card className="tt-stat-card" style={{ flex: 1, minWidth: 150 }}>
       <Flex direction="column" gap="1" p="2">
         <Text size="1" color="gray">
           {label}
@@ -171,14 +171,20 @@ export function Dashboard(): React.ReactElement {
   const selectedSprint = sprints.find((s) => s.id === selectedSprintId);
 
   return (
-    <Flex direction="column" gap="5">
+    <Flex direction="column" gap="5" className="tt-dashboard-shell">
       {/* Header row with title + month filter */}
-      <Flex align="center" justify="between" gap="3" wrap="wrap">
+      <Flex
+        align="center"
+        justify="between"
+        gap="3"
+        wrap="wrap"
+        className="tt-dashboard-header"
+      >
         <Text size="5" weight="bold">
           Dashboard
         </Text>
 
-        <Flex align="center" gap="2" wrap="wrap">
+        <Flex align="center" gap="2" wrap="wrap" className="tt-dashboard-filters">
           {user?.role === "admin" && (
             <>
               <Text size="2" color="gray" style={{ flexShrink: 0 }}>
