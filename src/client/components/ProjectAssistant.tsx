@@ -44,6 +44,21 @@ function getStatusLabel(status: string): string {
   return labels[status] ?? status;
 }
 
+function normalizeAssistantText(text: string): string {
+  return text
+    .replace(/\*\*(.*?)\*\*/g, "$1")
+    .replace(/__(.*?)__/g, "$1")
+    .replace(/\*(.*?)\*/g, "$1")
+    .replace(/\n{3,}/g, "\n\n")
+    .replace(/^\s*[-*]\s+/gm, "• ")
+    .replace(/^\s*\d+\.\s+/gm, "")
+    .replace(/^#{1,6}\s*/gm, "")
+    .replace(/`/g, "")
+    .replace(/\[(.*?)\]\([^)]*\)/g, "$1")
+    .replace(/\s+\n/g, "\n")
+    .trim();
+}
+
 export function ProjectAssistant({
   tasks,
   members,
@@ -55,6 +70,7 @@ export function ProjectAssistant({
 }: ProjectAssistantProps): React.ReactElement {
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: 1,
@@ -216,10 +232,11 @@ export function ProjectAssistant({
       });
 
       const data = await response.json().catch(() => ({}));
-      const reply =
+      const reply = normalizeAssistantText(
         typeof data.reply === "string" && data.reply.trim()
           ? data.reply
-          : fallbackReply;
+          : fallbackReply,
+      );
 
       setMessages((prev) => [
         ...prev,
@@ -235,7 +252,7 @@ export function ProjectAssistant({
         {
           id: Date.now() + 2,
           sender: "assistant",
-          text: fallbackReply,
+          text: normalizeAssistantText(fallbackReply),
         },
       ]);
     } finally {
@@ -243,10 +260,42 @@ export function ProjectAssistant({
     }
   };
 
+  if (!isOpen) {
+    return (
+      <Box
+        style={{
+          position: "fixed",
+          right: 20,
+          bottom: 20,
+          zIndex: 40,
+        }}
+      >
+        <Button
+          onClick={() => setIsOpen(true)}
+          style={{
+            width: 56,
+            height: 56,
+            borderRadius: 18,
+            padding: 0,
+            background: "linear-gradient(135deg, var(--blue-9), var(--violet-9))",
+            boxShadow: "0 20px 36px rgba(59, 130, 246, 0.28)",
+            border: "none",
+          }}
+          aria-label="Open project assistant"
+        >
+          <Sparkle size={22} weight="fill" />
+        </Button>
+      </Box>
+    );
+  }
+
   return (
     <Box
       className="tt-assistant-panel"
       style={{
+        position: "fixed",
+        right: 20,
+        bottom: 20,
         width: 300,
         minWidth: 260,
         borderRadius: 18,
@@ -255,7 +304,8 @@ export function ProjectAssistant({
         display: "flex",
         flexDirection: "column",
         overflow: "hidden",
-        boxShadow: "0 14px 28px rgba(15, 23, 42, 0.06)",
+        boxShadow: "0 20px 38px rgba(15, 23, 42, 0.12)",
+        zIndex: 40,
       }}
     >
       <Flex
@@ -284,9 +334,18 @@ export function ProjectAssistant({
         >
           <Sparkle size={14} />
         </Box>
-        <Text size="3" weight="bold">
+        <Text size="3" weight="bold" style={{ flex: 1 }}>
           Project Copilot
         </Text>
+        <Button
+          size="1"
+          variant="ghost"
+          color="gray"
+          onClick={() => setIsOpen(false)}
+          aria-label="Close project assistant"
+        >
+          ✕
+        </Button>
       </Flex>
 
       <Box
