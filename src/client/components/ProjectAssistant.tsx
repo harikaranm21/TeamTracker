@@ -13,7 +13,8 @@ interface ProjectAssistantProps {
   members: Member[];
   sprints: Sprint[];
   teams: Team[];
-  currentUser?: { username?: string };
+  currentUser?: { username?: string; role?: string };
+  accessLevel?: string;
   activeSprintId?: number | null;
   activeTeamId?: number | null;
 }
@@ -65,12 +66,17 @@ export function ProjectAssistant({
   sprints,
   teams,
   currentUser,
+  accessLevel,
   activeSprintId,
   activeTeamId,
 }: ProjectAssistantProps): React.ReactElement {
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
+  const access = (accessLevel ?? currentUser?.role ?? "viewer").toLowerCase();
+  const canWrite = access === "admin" || access === "editor";
+  const canManageTeams = access === "admin";
+  const isReadOnly = !canWrite;
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: 1,
@@ -118,7 +124,25 @@ export function ProjectAssistant({
     const q = question.toLowerCase();
 
     if (q.includes("help") || q.includes("what can you do")) {
-      return "I can summarize the project using your current tasks, members, sprints, and team data. Try asking: “How many tasks are open?”, “Who has the most work?”, “What is due soon?”, or “Show project status.”";
+      const permissionNote =
+        canWrite || canManageTeams
+          ? "You can ask me to summarize work, check sprint health, and help with task or project updates."
+          : "You can only ask me to read project data and summarize the current status.";
+      return `${permissionNote} Try asking: “How many tasks are open?”, “Who has the most work?”, “What is due soon?”, or “Show project status.”`;
+    }
+
+    if (
+      (q.includes("create") ||
+        q.includes("add") ||
+        q.includes("delete") ||
+        q.includes("remove") ||
+        q.includes("assign") ||
+        q.includes("update") ||
+        q.includes("move") ||
+        q.includes("edit")) &&
+      isReadOnly
+    ) {
+      return "Your current access level is read-only, so I can summarize project data but I cannot create, update, assign, or delete tasks, months, or teams on your behalf.";
     }
 
     if (q.includes("how many") && (q.includes("task") || q.includes("work"))) {
@@ -200,6 +224,29 @@ export function ProjectAssistant({
     const trimmed = input.trim();
     if (!trimmed || isLoading) return;
 
+    const mutationIntent =
+      /create|add|delete|remove|assign|update|move|edit/.test(
+        trimmed.toLowerCase(),
+      );
+
+    if (mutationIntent && isReadOnly) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: Date.now(),
+          sender: "user",
+          text: trimmed,
+        },
+        {
+          id: Date.now() + 1,
+          sender: "assistant",
+          text: "Your current access level is read-only, so I can summarize project data but I cannot create, update, assign, or delete tasks, months, or teams on your behalf.",
+        },
+      ]);
+      setInput("");
+      return;
+    }
+
     const userMsg: ChatMessage = {
       id: Date.now(),
       sender: "user",
@@ -227,6 +274,12 @@ export function ProjectAssistant({
             activeSprintId,
             activeTeamId,
             currentUser,
+            accessLevel: access,
+            permissions: {
+              canRead: true,
+              canWrite,
+              canManageTeams,
+            },
           },
         }),
       });
@@ -277,7 +330,8 @@ export function ProjectAssistant({
             height: 56,
             borderRadius: 18,
             padding: 0,
-            background: "linear-gradient(135deg, var(--blue-9), var(--violet-9))",
+            background:
+              "linear-gradient(135deg, var(--blue-9), var(--violet-9))",
             boxShadow: "0 20px 36px rgba(59, 130, 246, 0.28)",
             border: "none",
           }}
@@ -298,6 +352,9 @@ export function ProjectAssistant({
         bottom: 20,
         width: 300,
         minWidth: 260,
+        maxWidth: "calc(100vw - 28px)",
+        maxHeight: "calc(100vh - 32px)",
+        height: "min(460px, calc(100vh - 32px))",
         borderRadius: 18,
         border: "1px solid rgba(148,163,184,0.24)",
         background: "rgba(255,255,255,0.72)",
@@ -317,6 +374,7 @@ export function ProjectAssistant({
           background:
             "linear-gradient(135deg, rgba(37,99,235,0.08), rgba(124,58,237,0.08))",
           borderBottom: "1px solid rgba(148,163,184,0.18)",
+          flexShrink: 0,
         }}
       >
         <Box
@@ -351,11 +409,13 @@ export function ProjectAssistant({
       <Box
         style={{
           flex: 1,
+          minHeight: 0,
           padding: 12,
           display: "flex",
           flexDirection: "column",
           gap: 10,
           overflowY: "auto",
+          overscrollBehavior: "contain",
         }}
       >
         {messages.map((msg) => (

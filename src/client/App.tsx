@@ -720,6 +720,7 @@ export default function App(): React.ReactElement {
                       sprints={sprints}
                       teams={teams}
                       currentUser={user}
+                      accessLevel={user.role}
                       activeSprintId={boardSprintFilter}
                       activeTeamId={boardTeamFilter}
                     />
