@@ -85,6 +85,9 @@ select {
   padding: 12px 14px;
   box-shadow: 0 4px 10px rgba(15, 23, 42, 0.03);
   flex-wrap: nowrap;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .tt-toolbar-group {
@@ -98,17 +101,30 @@ select {
   border-radius: 10px;
   padding: 6px 10px;
   flex: 0 0 auto;
+  min-width: 0;
 }
 
 .tt-search-wrap {
-  flex: 1;
-  min-width: 220px;
-  max-width: 360px;
+  flex: 1 1 260px;
+  min-width: 200px;
+  max-width: 340px;
   background: rgba(255, 255, 255, 0.78);
   border: 1px solid rgba(148, 163, 184, 0.22);
   border-radius: 12px;
   padding: 6px 10px;
   box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.02);
+}
+
+@media (max-width: 1200px) {
+  .tt-board-toolbar {
+    flex-wrap: wrap;
+  }
+
+  .tt-search-wrap {
+    flex-basis: 100%;
+    max-width: none;
+    width: 100%;
+  }
 }
 
 .tt-search-field {
@@ -179,8 +195,8 @@ select {
 }
 
 .tt-assistant-panel {
-  flex: 0 0 340px;
-  max-width: 340px;
+  flex: 0 0 300px;
+  max-width: 300px;
   min-height: 420px;
 }
 

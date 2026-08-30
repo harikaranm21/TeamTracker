@@ -55,11 +55,19 @@ app.post('/api/assistant/chat', requireAuth, async (req, res) => {
   }
 
   const apiKey = process.env.GEMINI_API_KEY;
-  const model = process.env.GEMINI_MODEL ?? 'gemini-2.5-flash';
+  const modelCandidates = [
+    ...(process.env.GEMINI_MODELS
+      ? process.env.GEMINI_MODELS.split(',').map((m) => m.trim()).filter(Boolean)
+      : []),
+    ...(process.env.GEMINI_MODEL ? [process.env.GEMINI_MODEL.trim()] : []),
+    'gemini-2.5-flash',
+    'gemini-2.5-flash-lite',
+    'gemini-2.0-flash',
+  ].filter((value, index, list) => value && list.indexOf(value) === index);
 
   if (!apiKey) {
     return res.json({
-      reply: 'Gemini is not configured yet. Ask about open work, team workload, sprint status, or recent tasks and I will answer from the current project data.',
+      reply: 'Gemini is not configured in the deployed environment. Please add GEMINI_API_KEY in the Hugging Face Space settings. Until then, I can still answer from the current project data: open work, workload, sprint status, and task health.',
     });
   }
 
@@ -93,31 +101,37 @@ User question: ${message}
 
 Keep the answer concise, practical, and grounded in the project data. If asked for workload, use task counts and ownership. If asked for sprint health, mention open vs done tasks and overdue items.`;
 
-  try {
-    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{
-          role: 'user',
-          parts: [{ text: prompt }],
-        }],
-      }),
-    });
+  let lastError: string | null = null;
 
-    const result = await response.json();
-    const reply = result?.candidates?.[0]?.content?.parts?.map((part: any) => part.text ?? '').join('')?.trim();
+  for (const model of modelCandidates) {
+    try {
+      const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{
+            role: 'user',
+            parts: [{ text: prompt }],
+          }],
+        }),
+      });
 
-    if (!response.ok || !reply) {
-      throw new Error(result?.error?.message ?? 'Gemini request failed');
+      const result = await response.json();
+      const reply = result?.candidates?.[0]?.content?.parts?.map((part: any) => part.text ?? '').join('')?.trim();
+
+      if (response.ok && reply) {
+        return res.json({ reply, model });
+      }
+
+      lastError = result?.error?.message ?? 'Gemini request failed';
+    } catch (error) {
+      lastError = error instanceof Error ? error.message : 'Gemini request failed';
     }
-
-    return res.json({ reply });
-  } catch {
-    return res.json({
-      reply: 'I could not reach Gemini right now, so I am using the current project snapshot instead. Ask about open work, workload, members, or sprint status and I will summarize it directly.',
-    });
   }
+
+  return res.json({
+    reply: `I could not reach Gemini with the configured models. The app is still grounded in the live project data, so I can summarize open work, workload, teams, and sprint health without the AI layer. ${lastError ? `Last error: ${lastError}` : ''}`.trim(),
+  });
 });
 
 // Serve static frontend

@@ -509,7 +509,8 @@ export default function App(): React.ReactElement {
                     align="center"
                     mb="3"
                     gap="3"
-                    wrap="wrap"
+                    wrap="nowrap"
+                    style={{ minWidth: 0, overflow: "hidden" }}
                   >
                     <Text size="5" weight="bold" style={{ flexShrink: 0 }}>
                       Task Board
@@ -519,7 +520,12 @@ export default function App(): React.ReactElement {
                       align="center"
                       gap="2"
                       wrap="nowrap"
-                      style={{ flex: 1, minWidth: 0, overflow: "hidden" }}
+                      style={{
+                        flex: 1,
+                        minWidth: 0,
+                        overflow: "hidden",
+                        flexShrink: 1,
+                      }}
                     >
                       <Flex
                         align="center"
@@ -603,7 +609,16 @@ export default function App(): React.ReactElement {
                       )}
                     </Flex>
 
-                    <Flex align="center" gap="2" className="tt-search-wrap">
+                    <Flex
+                      align="center"
+                      gap="2"
+                      className="tt-search-wrap"
+                      style={{
+                        flexShrink: 1,
+                        minWidth: 0,
+                        width: "min(360px, 100%)",
+                      }}
+                    >
                       <MagnifyingGlass
                         size={15}
                         style={{ color: "var(--gray-9)", flexShrink: 0 }}
@@ -633,6 +648,7 @@ export default function App(): React.ReactElement {
                         size="2"
                         title="Create new task"
                         onClick={() => openCreateTask("todo")}
+                        style={{ flexShrink: 0 }}
                       >
                         + New Task
                       </Button>
