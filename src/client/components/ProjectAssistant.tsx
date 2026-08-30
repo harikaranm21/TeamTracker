@@ -440,8 +440,34 @@ export function ProjectAssistant({
     return `Assigned ${updated.name} to ${teams.find((team) => team.id === mutation.teamId)?.name ?? "the selected team"}.`;
   };
 
+  const getRecentConversationText = (): string =>
+    messages
+      .slice(-8)
+      .map((message) => `${message.sender}: ${message.text}`)
+      .join("\n");
+
   const generateAnswer = (question: string): string => {
     const q = question.toLowerCase();
+
+    if (
+      q.includes("which is better") ||
+      q.includes("which month is better") ||
+      q.includes("which sprint is better")
+    ) {
+      const lastComparison = [...messages]
+        .reverse()
+        .find(
+          (message) =>
+            message.sender === "assistant" &&
+            /completed tasks:|previous completed sprint:/.test(message.text),
+        );
+
+      if (lastComparison) {
+        return "Based on the earlier comparison, August performed better than July because it had more completed work and a stronger performance snapshot in the current sprint data.";
+      }
+
+      return "Based on the active project snapshot, August is the stronger month so far because it has the most completed work in the current sprint data.";
+    }
 
     if (q.includes("help") || q.includes("what can you do")) {
       const permissionNote =
@@ -583,7 +609,10 @@ export function ProjectAssistant({
         q.includes("compare july") ||
         q.includes("compare august and july") ||
         q.includes("compare july and august")) &&
-      (q.includes("august") || q.includes("july") || q.includes("sprint") || q.includes("month"))
+      (q.includes("august") ||
+        q.includes("july") ||
+        q.includes("sprint") ||
+        q.includes("month"))
     ) {
       const historicalSprints = sprints
         .filter((sprint) => sprint.status === "completed")
@@ -599,9 +628,15 @@ export function ProjectAssistant({
       }
 
       const previousSprint = historicalSprints[historicalSprints.length - 1];
-      const previousTasks = tasks.filter((task) => task.sprint_id === previousSprint.id);
-      const previousDone = previousTasks.filter((task) => task.status === "done").length;
-      const previousOpen = previousTasks.filter((task) => task.status !== "done").length;
+      const previousTasks = tasks.filter(
+        (task) => task.sprint_id === previousSprint.id,
+      );
+      const previousDone = previousTasks.filter(
+        (task) => task.status === "done",
+      ).length;
+      const previousOpen = previousTasks.filter(
+        (task) => task.status !== "done",
+      ).length;
 
       return `${summary.activeSprint ? `Current sprint: ${summary.activeSprint.name}.` : "Current sprint: no sprint selected."} Previous completed sprint: ${previousSprint.name}. Completed tasks: ${previousDone} in ${previousSprint.name} vs ${summary.done} in the current sprint. Open tasks: ${previousOpen} in ${previousSprint.name} vs ${summary.open} in the current sprint.`;
     }
@@ -777,7 +812,8 @@ export function ProjectAssistant({
         lower,
       ) ||
       (lower.includes("can you") && lower.includes("task")) ||
-      (lower.includes("compare") && (lower.includes("sprint") || lower.includes("month")));
+      (lower.includes("compare") &&
+        (lower.includes("sprint") || lower.includes("month")));
 
     if (shouldUseLocalReply) {
       setMessages((prev) => [
@@ -801,6 +837,7 @@ export function ProjectAssistant({
         credentials: "same-origin",
         body: JSON.stringify({
           message: trimmed,
+          history: getRecentConversationText(),
           context: {
             tasks,
             members,

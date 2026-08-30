@@ -48,6 +48,7 @@ app.use('/api/tasks/:taskId/comments', commentRoutes);
 
 app.post('/api/assistant/chat', requireAuth, async (req, res) => {
   const message = String(req.body?.message ?? '').trim();
+  const history = String(req.body?.history ?? '').trim();
   const context = req.body?.context ?? {};
 
   if (!message) {
@@ -99,9 +100,12 @@ Project snapshot:
 - historical sprint count: ${sprints.filter((s: any) => s.status === 'completed').length}
 
 User question: ${message}
+Conversation history:
+${history ? history.slice(0, 2000) : 'No prior conversation.'}
 
 Rules:
 - Keep the answer concise, practical, and grounded in the project data.
+- Use the conversation history to preserve context across the current chat. If the user asks a short follow-up such as "which is better?", use the earlier completed sprint comparison in the conversation history.
 - If the user asks whether the assistant can create tasks, respond based on the current access and the confirmation workflow: for read-only users, say the assistant can help prepare the task but cannot execute it; for editor/admin users, say it can help create tasks after confirmation.
 - If asked for workload, use task counts and ownership.
 - If asked for sprint health, mention open vs done tasks and overdue items.
