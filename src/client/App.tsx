@@ -347,23 +347,33 @@ export default function App(): React.ReactElement {
       {/* Sidebar */}
       <Box
         style={{
-          width: 200,
+          width: 220,
           flexShrink: 0,
-          background: "var(--gray-a2)",
-          borderRight: "1px solid var(--gray-a4)",
+          background: "linear-gradient(180deg, rgba(241,245,249,0.98), rgba(230,236,245,0.96))",
+          borderRight: "1px solid rgba(148, 163, 184, 0.28)",
           display: "flex",
           flexDirection: "column",
-          padding: "16px 8px",
-          gap: 4,
+          padding: "18px 12px 14px",
+          gap: 6,
+          boxShadow: "inset -1px 0 0 rgba(255,255,255,0.4)",
         }}
         className="tt-sidebar"
       >
         <Flex align="center" gap="2" px="2" mb="3">
-          <SquaresFour
-            size={22}
-            weight="fill"
-            style={{ color: "var(--accent-9)" }}
-          />
+          <Box
+            style={{
+              width: 32,
+              height: 32,
+              borderRadius: 10,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              background: "linear-gradient(135deg, var(--blue-9), var(--violet-9))",
+              boxShadow: "0 12px 26px rgba(37, 99, 235, 0.22)",
+            }}
+          >
+            <SquaresFour size={18} weight="fill" style={{ color: "#fff" }} />
+          </Box>
           <Text size="4" weight="bold">
             TeamTracker
           </Text>
@@ -456,11 +466,12 @@ export default function App(): React.ReactElement {
         style={{
           flex: 1,
           overflow: "auto",
-          padding: "20px 24px",
+          padding: "20px 24px 28px",
           display: "flex",
           flexDirection: "column",
         }}
       >
+        <Box className="tt-main-inner" style={{ width: "100%", maxWidth: 1560, margin: "0 auto", display: "flex", flexDirection: "column", flex: 1 }}>
         {loading ? (
           <Flex align="center" justify="center" style={{ flex: 1 }}>
             <Text color="gray">Loading…</Text>
@@ -679,6 +690,7 @@ export default function App(): React.ReactElement {
             {activeTab === "calendar" && user && <CalendarView />}
           </>
         )}
+        </Box>
       </Box>
 
       {canManageTasks && (

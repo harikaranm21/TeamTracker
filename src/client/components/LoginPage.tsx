@@ -79,7 +79,9 @@ export function LoginPage({ onSuccess }: { onSuccess?: () => void } = {}): React
       >
         {/* Logo */}
         <Flex align="center" gap="2" mb="6">
-          <SquaresFour size={26} weight="fill" style={{ color: 'var(--accent-9)' }} />
+          <Box style={{ width: 38, height: 38, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 12, background: 'linear-gradient(135deg, var(--blue-9), var(--violet-9))', boxShadow: '0 10px 24px rgba(59, 130, 246, 0.28)' }}>
+            <SquaresFour size={20} weight="fill" style={{ color: '#fff' }} />
+          </Box>
           <Text size="5" weight="bold">TeamTracker</Text>
         </Flex>
 
