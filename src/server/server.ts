@@ -96,10 +96,16 @@ Project snapshot:
 - teams: ${teams.map((team: any) => team.name).join(', ') || 'none'}
 - active sprint: ${activeSprint?.name ?? 'none'}
 - active team: ${activeTeam?.name ?? 'none'}
+- historical sprint count: ${sprints.filter((s: any) => s.status === 'completed').length}
 
 User question: ${message}
 
-Keep the answer concise, practical, and grounded in the project data. If asked for workload, use task counts and ownership. If asked for sprint health, mention open vs done tasks and overdue items.`;
+Rules:
+- Keep the answer concise, practical, and grounded in the project data.
+- If asked for workload, use task counts and ownership.
+- If asked for sprint health, mention open vs done tasks and overdue items.
+- If the user asks to compare sprint performance or month-over-month trends and there are no completed historical sprints in the data, respond: "I can compare sprint performance only when previous sprint data exists. Right now the project snapshot only includes the active sprint, so there is no prior sprint to compare against yet."
+- Do not invent previous sprint metrics or claim historical comparisons when the dataset has only the active sprint.`;
 
   let lastError: string | null = null;
 

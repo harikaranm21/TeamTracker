@@ -520,6 +520,42 @@ export function ProjectAssistant({
       return `Project status: ${summary.total} tasks total, ${summary.open} open, ${summary.done} completed, and ${summary.overdue} overdue. ${summary.activeSprint ? `Current sprint: ${summary.activeSprint.name}.` : "No sprint selected."} ${summary.activeTeam ? `Current team: ${summary.activeTeam.name}.` : ""}`.trim();
     }
 
+    if (
+      (q.includes("compare") ||
+        q.includes("comparison") ||
+        q.includes("trend") ||
+        q.includes("previous") ||
+        q.includes("last sprint") ||
+        q.includes("vs")) &&
+      (q.includes("sprint") || q.includes("month"))
+    ) {
+      const historicalSprints = sprints
+        .filter((sprint) => sprint.status === "completed")
+        .slice()
+        .sort(
+          (a, b) =>
+            new Date(a.end_date ?? "").getTime() -
+            new Date(b.end_date ?? "").getTime(),
+        );
+
+      if (historicalSprints.length === 0) {
+        return "I can compare sprint performance only when previous sprint data exists. Right now the project snapshot only includes the active sprint, so there is no prior sprint to compare against yet.";
+      }
+
+      const previousSprint = historicalSprints[historicalSprints.length - 1];
+      const previousTasks = tasks.filter(
+        (task) => task.sprint_id === previousSprint.id,
+      );
+      const previousDone = previousTasks.filter(
+        (task) => task.status === "done",
+      ).length;
+      const previousOpen = previousTasks.filter(
+        (task) => task.status !== "done",
+      ).length;
+
+      return `${summary.activeSprint ? `Current sprint: ${summary.activeSprint.name}.` : "Current sprint: no sprint selected."} Previous completed sprint: ${previousSprint.name}. Completed tasks: ${previousDone} in ${previousSprint.name} vs ${summary.done} in the current sprint. Open tasks: ${previousOpen} in ${previousSprint.name} vs ${summary.open} in the current sprint.`;
+    }
+
     if (q.includes("member") && (q.includes("list") || q.includes("names"))) {
       return members.map((member) => member.name).join(", ");
     }
