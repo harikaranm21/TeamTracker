@@ -1,3 +1,13 @@
+---
+title: TeamTracker
+emoji: 📋
+colorFrom: blue
+colorTo: purple
+sdk: docker
+app_port: 7860
+pinned: false
+---
+
 # TeamTracker
 
 TeamTracker is a full project and team tracking app built for monthly planning, task execution, and lightweight team coordination. It brings together the board, dashboard, member management, project discussions, and an AI assistant in a single workflow.
