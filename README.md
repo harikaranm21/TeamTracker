@@ -58,8 +58,11 @@ Edit `.env` and set at least:
 JWT_SECRET=your-long-random-secret
 NODE_ENV=production
 PORT=3333
+DB_PATH=/data/teamtracker.db
 GEMINI_API_KEY=your_key_here
 ```
+
+For Hugging Face Spaces, keep `DB_PATH=/data/teamtracker.db` so the SQLite database persists across rebuilds and restarts. If the Space has persistent storage mounted at `/data`, this keeps users, tasks, and project data from being wiped during deploys.
 
 Then run:
 
