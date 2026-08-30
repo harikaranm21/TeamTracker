@@ -242,12 +242,6 @@ export function Dashboard(): React.ReactElement {
                 ))}
             </Select.Content>
           </Select.Root>
-
-          {selectedSprint && (
-            <Text size="1" color="gray">
-              {selectedSprint.name}
-            </Text>
-          )}
         </Flex>
       </Flex>
 
