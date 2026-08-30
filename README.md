@@ -64,6 +64,24 @@ GEMINI_API_KEY=your_key_here
 
 For Hugging Face Spaces, keep `DB_PATH=/data/teamtracker.db` so the SQLite database persists across rebuilds and restarts. If the Space has persistent storage mounted at `/data`, this keeps users, tasks, and project data from being wiped during deploys.
 
+### Space recovery setup
+
+If the Space has already been reset and you need a fresh admin account:
+
+```bash
+npm run create-admin
+```
+
+This creates a default admin user if the database is empty. You can also set:
+
+```env
+ADMIN_USERNAME=admin
+ADMIN_EMAIL=admin@teamtracker.local
+ADMIN_PASSWORD=admin123
+```
+
+If you want a non-default login, set those values before running the command.
+
 Then run:
 
 ```bash
