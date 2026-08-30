@@ -95,6 +95,7 @@ export function ProjectAssistant({
         teamId: number | null;
         sprintId: number | null;
         description: string;
+        due_date: string | null;
       }
     | {
         kind: "month-create";
@@ -168,6 +169,7 @@ export function ProjectAssistant({
         teamId: number | null;
         sprintId: number | null;
         description: string;
+        due_date: string | null;
       }
     | {
         kind: "month-create";
@@ -208,12 +210,49 @@ export function ProjectAssistant({
     if (quoted) return quoted;
 
     const direct = message
-      .replace(/.*?(create|add)\s+(?:a\s+)?task\s+/i, "")
-      .replace(/\s+(assigned|for|with|in|on)\s+.*$/i, "")
+      .replace(/.*?(?:create|add)\s+(?:a\s+)?task(?:\s+named)?\s+/i, "")
+      .replace(/^named\s+/i, "")
+      .replace(/\s+(?:assigned\s+to|for|with|in|on|due)\s+.*$/i, "")
       .replace(/[.?!]+$/g, "")
       .trim();
 
-    if (direct && direct.length > 2) return direct;
+    if (!direct || direct.length <= 2) return null;
+    if (/^(for|to|me|us|them|him|her|myself)$/i.test(direct)) return null;
+    return direct;
+  };
+
+  const parseDueDate = (message: string): string | null => {
+    const lower = message.toLowerCase();
+
+    const toIsoDate = (date: Date): string => date.toISOString().slice(0, 10);
+
+    if (/current month/.test(lower)) {
+      const date = new Date();
+      const lastDay = new Date(date.getFullYear(), date.getMonth() + 1, 0);
+      return toIsoDate(lastDay);
+    }
+
+    if (/next month/.test(lower)) {
+      const date = new Date();
+      const nextMonth = new Date(date.getFullYear(), date.getMonth() + 1, 1);
+      const lastDay = new Date(
+        nextMonth.getFullYear(),
+        nextMonth.getMonth() + 1,
+        0,
+      );
+      return toIsoDate(lastDay);
+    }
+
+    if (/today/.test(lower)) {
+      return toIsoDate(new Date());
+    }
+
+    if (/tomorrow/.test(lower)) {
+      const date = new Date();
+      date.setDate(date.getDate() + 1);
+      return toIsoDate(date);
+    }
+
     return null;
   };
 
@@ -296,6 +335,7 @@ export function ProjectAssistant({
           ? (findSprintByName(sprintName)?.id ?? activeSprintId ?? null)
           : (activeSprintId ?? null),
         description: "Created by Project Copilot",
+        due_date: parseDueDate(message),
       };
     }
 
@@ -370,7 +410,7 @@ export function ProjectAssistant({
         team_id: mutation.teamId,
         sprint_id: mutation.sprintId,
         labels: "generated",
-        due_date: null,
+        due_date: mutation.due_date,
       });
       await Promise.resolve(onRefresh?.());
       return `Task created: "${created.title}"${mutation.assigneeId ? ` for ${members.find((member) => member.id === mutation.assigneeId)?.name ?? "the selected member"}` : ""}${mutation.teamId ? ` in ${teams.find((team) => team.id === mutation.teamId)?.name ?? "the selected team"}` : ""}.`;
