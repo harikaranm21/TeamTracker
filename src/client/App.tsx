@@ -515,8 +515,17 @@ export default function App(): React.ReactElement {
                       Task Board
                     </Text>
 
-                    <Flex align="center" gap="2" wrap="wrap" style={{ flex: 1, minWidth: 0 }}>
-                      <Flex align="center" gap="2" className="tt-toolbar-filter">
+                    <Flex
+                      align="center"
+                      gap="2"
+                      wrap="nowrap"
+                      style={{ flex: 1, minWidth: 0, overflow: "hidden" }}
+                    >
+                      <Flex
+                        align="center"
+                        gap="2"
+                        className="tt-toolbar-filter"
+                      >
                         <Text size="2" color="gray" style={{ flexShrink: 0 }}>
                           Month:
                         </Text>
@@ -552,7 +561,11 @@ export default function App(): React.ReactElement {
                       </Flex>
 
                       {isAdmin && (
-                        <Flex align="center" gap="2" className="tt-toolbar-filter">
+                        <Flex
+                          align="center"
+                          gap="2"
+                          className="tt-toolbar-filter"
+                        >
                           <Text size="2" color="gray" style={{ flexShrink: 0 }}>
                             Team:
                           </Text>
@@ -626,7 +639,16 @@ export default function App(): React.ReactElement {
                     )}
                   </Flex>
 
-                  <Flex gap="3" align="stretch" style={{ flex: 1, minHeight: 0, overflow: "hidden" }}>
+                  <Flex
+                    gap="3"
+                    align="stretch"
+                    style={{
+                      flex: 1,
+                      minHeight: 0,
+                      minWidth: 0,
+                      overflow: "hidden",
+                    }}
+                  >
                     <Box style={{ flex: 1, minWidth: 0, overflow: "hidden" }}>
                       <KanbanBoard
                         tasks={(() => {
@@ -641,7 +663,8 @@ export default function App(): React.ReactElement {
                             const teamMemberIds = new Set(
                               members
                                 .filter(
-                                  (member) => member.team_id === boardTeamFilter,
+                                  (member) =>
+                                    member.team_id === boardTeamFilter,
                                 )
                                 .map((member) => member.id),
                             );

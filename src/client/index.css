@@ -84,6 +84,7 @@ select {
   border-radius: 16px;
   padding: 12px 14px;
   box-shadow: 0 4px 10px rgba(15, 23, 42, 0.03);
+  flex-wrap: nowrap;
 }
 
 .tt-toolbar-group {
@@ -96,6 +97,7 @@ select {
   border: 1px solid rgba(148, 163, 184, 0.22);
   border-radius: 10px;
   padding: 6px 10px;
+  flex: 0 0 auto;
 }
 
 .tt-search-wrap {

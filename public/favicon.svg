@@ -1,10 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="TeamTracker icon">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#2563eb"/>
-      <stop offset="100%" stop-color="#7c3aed"/>
+    <linearGradient id="tt-box-grad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#2563EB"/>
+      <stop offset="100%" stop-color="#7C3AED"/>
     </linearGradient>
   </defs>
-  <rect width="256" height="256" rx="56" fill="url(#bg)"/>
-  <path d="M64 64h128v30H140v98h-24V94H64V64zm38 100h52v24H102v-24z" fill="#ffffff"/>
+  <rect width="256" height="256" rx="52" fill="url(#tt-box-grad)"/>
+  <rect x="40" y="40" width="72" height="72" rx="18" fill="rgba(255,255,255,0.18)" stroke="rgba(255,255,255,0.9)" stroke-width="8"/>
+  <rect x="120" y="40" width="72" height="72" rx="18" fill="rgba(255,255,255,0.18)" stroke="rgba(255,255,255,0.9)" stroke-width="8"/>
+  <rect x="40" y="120" width="72" height="72" rx="18" fill="rgba(255,255,255,0.18)" stroke="rgba(255,255,255,0.9)" stroke-width="8"/>
+  <rect x="120" y="120" width="72" height="72" rx="18" fill="rgba(255,255,255,0.18)" stroke="rgba(255,255,255,0.9)" stroke-width="8"/>
 </svg>

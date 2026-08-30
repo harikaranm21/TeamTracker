@@ -148,8 +148,10 @@ export function KanbanBoard({
               key={col.status}
               className="tt-board-column"
               style={{
-                minWidth: 260,
-                width: 280,
+                minWidth: 240,
+                width: 260,
+                flex: "1 0 240px",
+                maxWidth: 280,
                 flexShrink: 0,
                 display: "flex",
                 flexDirection: "column",

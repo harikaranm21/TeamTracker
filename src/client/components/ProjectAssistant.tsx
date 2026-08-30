@@ -1,7 +1,7 @@
 /**
- * ProjectAssistant — lightweight in-app project chat helper.
- * Uses the current task, member, sprint, and team context to answer common project questions.
- * No external API required; works fully free and offline.
+ * ProjectAssistant — project-aware chat helper for TeamTracker.
+ * Uses the current task, member, sprint, and team snapshot to answer common project questions.
+ * If Gemini is configured, it calls the Gemini API; otherwise it falls back to local project summaries.
  */
 import React, { useMemo, useState } from "react";
 import { Box, Flex, Text, TextArea, Button } from "@radix-ui/themes";
@@ -28,7 +28,11 @@ function formatDate(date?: string | null): string {
   if (!date) return "No date";
   const d = new Date(date);
   if (Number.isNaN(d.getTime())) return "No date";
-  return d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+  return d.toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
 }
 
 function getStatusLabel(status: string): string {
@@ -50,11 +54,12 @@ export function ProjectAssistant({
   activeTeamId,
 }: ProjectAssistantProps): React.ReactElement {
   const [input, setInput] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: 1,
       sender: "assistant",
-      text: `Hi${currentUser?.username ? ` ${currentUser.username}` : ""}! I can help with your sprint status, ownership, workload, and task health. Try: “How many tasks are open?” or “Who has the most work?”`,
+      text: `Hi${currentUser?.username ? ` ${currentUser.username}` : ""}! I can help with your sprint health, ownership, workload, and task status. Try “How many tasks are open?” or “Who has the most work?”`,
     },
   ]);
 
@@ -75,10 +80,9 @@ export function ProjectAssistant({
       count: tasks.filter((task) => task.assignee_id === member.id).length,
     }));
 
-    const topMember = [...byMember].sort((a, b) => b.count - a.count)[0];
     const activeSprint = activeSprintId
       ? sprints.find((s) => s.id === activeSprintId)
-      : sprints.find((s) => s.status === "active") ?? sprints[0];
+      : (sprints.find((s) => s.status === "active") ?? sprints[0]);
     const activeTeam = activeTeamId
       ? teams.find((t) => t.id === activeTeamId)
       : teams[0];
@@ -88,7 +92,6 @@ export function ProjectAssistant({
       open,
       done,
       overdue,
-      topMember,
       activeSprint,
       activeTeam,
       byMember,
@@ -118,7 +121,11 @@ export function ProjectAssistant({
       const dueSoon = tasks
         .filter((task) => task.due_date && task.status !== "done")
         .slice()
-        .sort((a, b) => new Date(a.due_date ?? "").getTime() - new Date(b.due_date ?? "").getTime())
+        .sort(
+          (a, b) =>
+            new Date(a.due_date ?? "").getTime() -
+            new Date(b.due_date ?? "").getTime(),
+        )
         .slice(0, 3);
 
       if (dueSoon.length === 0) {
@@ -130,7 +137,12 @@ export function ProjectAssistant({
         .join("; ");
     }
 
-    if (q.includes("who has") || q.includes("most work") || q.includes("workload") || q.includes("member")) {
+    if (
+      q.includes("who has") ||
+      q.includes("most work") ||
+      q.includes("workload") ||
+      q.includes("member")
+    ) {
       const topThree = [...summary.byMember]
         .sort((a, b) => b.count - a.count)
         .slice(0, 3);
@@ -160,60 +172,133 @@ export function ProjectAssistant({
 
     if (q.includes("team")) {
       return summary.activeTeam
-        ? `Active team: ${summary.activeTeam.name}.` + (teams.length > 1 ? ` Total teams: ${teams.length}.` : "")
+        ? `Active team: ${summary.activeTeam.name}.` +
+            (teams.length > 1 ? ` Total teams: ${teams.length}.` : "")
         : "No team is selected right now.";
     }
 
     return "I can summarize the project, workload, due dates, sprint status, and team activity. Ask about open tasks, overdue items, member workload, or sprint health.";
   };
 
-  const handleSend = (): void => {
+  const handleSend = async (): Promise<void> => {
     const trimmed = input.trim();
-    if (!trimmed) return;
+    if (!trimmed || isLoading) return;
 
-    const userMsg: ChatMessage = { id: Date.now(), sender: "user", text: trimmed };
-    const assistantMsg: ChatMessage = {
-      id: Date.now() + 1,
-      sender: "assistant",
-      text: generateAnswer(trimmed),
+    const userMsg: ChatMessage = {
+      id: Date.now(),
+      sender: "user",
+      text: trimmed,
     };
 
-    setMessages((prev) => [...prev, userMsg, assistantMsg]);
+    setMessages((prev) => [...prev, userMsg]);
     setInput("");
+    setIsLoading(true);
+
+    const fallbackReply = generateAnswer(trimmed);
+
+    try {
+      const response = await fetch("/api/assistant/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({
+          message: trimmed,
+          context: {
+            tasks,
+            members,
+            sprints,
+            teams,
+            activeSprintId,
+            activeTeamId,
+            currentUser,
+          },
+        }),
+      });
+
+      const data = await response.json().catch(() => ({}));
+      const reply =
+        typeof data.reply === "string" && data.reply.trim()
+          ? data.reply
+          : fallbackReply;
+
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: Date.now() + 1,
+          sender: "assistant",
+          text: reply,
+        },
+      ]);
+    } catch {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: Date.now() + 2,
+          sender: "assistant",
+          text: fallbackReply,
+        },
+      ]);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
-    <Box className="tt-assistant-panel" style={{
-      width: 340,
-      minWidth: 280,
-      borderRadius: 18,
-      border: "1px solid rgba(148,163,184,0.24)",
-      background: "rgba(255,255,255,0.72)",
-      display: "flex",
-      flexDirection: "column",
-      overflow: "hidden",
-      boxShadow: "0 14px 28px rgba(15, 23, 42, 0.06)",
-    }}>
-      <Flex align="center" gap="2" px="3" py="3" style={{
-        background: "linear-gradient(135deg, rgba(37,99,235,0.08), rgba(124,58,237,0.08))",
-        borderBottom: "1px solid rgba(148,163,184,0.18)",
-      }}>
-        <Box style={{
-          width: 28,
-          height: 28,
-          borderRadius: 10,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          background: "linear-gradient(135deg, var(--blue-9), var(--violet-9))",
-          color: "white",
-        }}>
+    <Box
+      className="tt-assistant-panel"
+      style={{
+        width: 300,
+        minWidth: 260,
+        borderRadius: 18,
+        border: "1px solid rgba(148,163,184,0.24)",
+        background: "rgba(255,255,255,0.72)",
+        display: "flex",
+        flexDirection: "column",
+        overflow: "hidden",
+        boxShadow: "0 14px 28px rgba(15, 23, 42, 0.06)",
+      }}
+    >
+      <Flex
+        align="center"
+        gap="2"
+        px="3"
+        py="3"
+        style={{
+          background:
+            "linear-gradient(135deg, rgba(37,99,235,0.08), rgba(124,58,237,0.08))",
+          borderBottom: "1px solid rgba(148,163,184,0.18)",
+        }}
+      >
+        <Box
+          style={{
+            width: 28,
+            height: 28,
+            borderRadius: 10,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            background:
+              "linear-gradient(135deg, var(--blue-9), var(--violet-9))",
+            color: "white",
+          }}
+        >
           <Sparkle size={14} />
         </Box>
-        <Text size="3" weight="bold">Project Copilot</Text>
+        <Text size="3" weight="bold">
+          Project Copilot
+        </Text>
       </Flex>
 
-      <Box style={{ flex: 1, padding: 12, display: "flex", flexDirection: "column", gap: 10, overflowY: "auto" }}>
+      <Box
+        style={{
+          flex: 1,
+          padding: 12,
+          display: "flex",
+          flexDirection: "column",
+          gap: 10,
+          overflowY: "auto",
+        }}
+      >
         {messages.map((msg) => (
           <Flex
             key={msg.id}
@@ -222,20 +307,37 @@ export function ProjectAssistant({
             <Box
               style={{
                 maxWidth: "88%",
-                background: msg.sender === "assistant" ? "rgba(241,245,249,0.9)" : "linear-gradient(135deg, var(--blue-9), var(--violet-9))",
+                background:
+                  msg.sender === "assistant"
+                    ? "rgba(241,245,249,0.9)"
+                    : "linear-gradient(135deg, var(--blue-9), var(--violet-9))",
                 color: msg.sender === "assistant" ? "var(--gray-12)" : "white",
                 borderRadius: 14,
                 padding: "10px 12px",
-                border: msg.sender === "assistant" ? "1px solid rgba(148,163,184,0.18)" : "none",
-                boxShadow: msg.sender === "assistant" ? "0 6px 14px rgba(15, 23, 42, 0.04)" : "0 10px 18px rgba(59,130,246,0.18)",
+                border:
+                  msg.sender === "assistant"
+                    ? "1px solid rgba(148,163,184,0.18)"
+                    : "none",
+                boxShadow:
+                  msg.sender === "assistant"
+                    ? "0 6px 14px rgba(15, 23, 42, 0.04)"
+                    : "0 10px 18px rgba(59,130,246,0.18)",
               }}
             >
-              <Text size="2" style={{ whiteSpace: "pre-wrap", lineHeight: 1.5 }}>
+              <Text
+                size="2"
+                style={{ whiteSpace: "pre-wrap", lineHeight: 1.5 }}
+              >
                 {msg.text}
               </Text>
             </Box>
           </Flex>
         ))}
+        {isLoading && (
+          <Text size="2" color="gray">
+            Thinking…
+          </Text>
+        )}
       </Box>
 
       <Box p="3" pt="0">
@@ -243,11 +345,17 @@ export function ProjectAssistant({
           value={input}
           onChange={(e) => setInput(e.target.value)}
           placeholder="Ask about tasks, members, or sprint health..."
+          disabled={isLoading}
           style={{ minHeight: 80, resize: "vertical", borderRadius: 12 }}
         />
         <Flex justify="end" mt="2">
-          <Button onClick={handleSend} size="2" style={{ borderRadius: 10 }}>
-            Ask
+          <Button
+            onClick={handleSend}
+            size="2"
+            disabled={isLoading}
+            style={{ borderRadius: 10 }}
+          >
+            {isLoading ? "Thinking..." : "Ask"}
             <ArrowUpRight size={14} style={{ marginLeft: 6 }} />
           </Button>
         </Flex>

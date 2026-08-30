@@ -6,3 +6,4 @@ public/bundle.css
 public/bundle.css.map
 data/
 *.db
+.env

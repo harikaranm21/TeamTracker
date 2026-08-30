@@ -13,7 +13,13 @@ const container = document.getElementById("root");
 if (!container) throw new Error("Root element not found");
 
 createRoot(container).render(
-  <Theme appearance="light" accentColor="blue" grayColor="slate" radius="large" scaling="100%">
+  <Theme
+    appearance="light"
+    accentColor="blue"
+    grayColor="slate"
+    radius="large"
+    scaling="100%"
+  >
     <AuthProvider>
       <App />
     </AuthProvider>

@@ -184,7 +184,12 @@ export function Dashboard(): React.ReactElement {
           Dashboard
         </Text>
 
-        <Flex align="center" gap="2" wrap="wrap" className="tt-dashboard-filters">
+        <Flex
+          align="center"
+          gap="2"
+          wrap="wrap"
+          className="tt-dashboard-filters"
+        >
           {user?.role === "admin" && (
             <>
               <Text size="2" color="gray" style={{ flexShrink: 0 }}>
