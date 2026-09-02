@@ -16,3 +16,20 @@ export function resolveDefaultAssigneeId({
   if (viewerMode && currentUserMemberId != null) return currentUserMemberId;
   return null;
 }
+
+export interface ResolveDefaultSprintInput {
+  selectedSprintId: number | null;
+  taskSprintId?: number | null;
+  activeSprintId?: number | null;
+}
+
+export function resolveDefaultSprintId({
+  selectedSprintId,
+  taskSprintId,
+  activeSprintId,
+}: ResolveDefaultSprintInput): number | null {
+  if (taskSprintId != null) return taskSprintId;
+  if (selectedSprintId != null) return selectedSprintId;
+  if (activeSprintId != null) return activeSprintId;
+  return null;
+}

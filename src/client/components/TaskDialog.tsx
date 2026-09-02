@@ -23,7 +23,10 @@ import type {
   AuthUser,
 } from "../../shared/types";
 import { formatDueDate, isDueOverdue, isDueSoon } from "../utils/date";
-import { resolveDefaultAssigneeId } from "../utils/taskDefaults";
+import {
+  resolveDefaultAssigneeId,
+  resolveDefaultSprintId,
+} from "../utils/taskDefaults";
 import { TaskComments } from "./TaskComments";
 
 export interface TaskDialogProps {
@@ -34,6 +37,7 @@ export interface TaskDialogProps {
   /** Initial status for new tasks */
   defaultStatus?: TaskStatus;
   defaultAssigneeId?: number | null;
+  defaultSprintId?: number | null;
   members: Member[];
   sprints: Sprint[];
   currentUser: AuthUser;
@@ -47,6 +51,7 @@ export function TaskDialog({
   task,
   defaultStatus,
   defaultAssigneeId,
+  defaultSprintId,
   members,
   sprints,
   currentUser,
@@ -75,6 +80,14 @@ export function TaskDialog({
         currentUserMemberId,
         viewerMode,
       });
+      const resolvedSprint = resolveDefaultSprintId({
+        selectedSprintId: defaultSprintId,
+        taskSprintId: task?.sprint_id ?? null,
+        activeSprintId:
+          sprints.find((s) => s.status === "active")?.id ??
+          sprints[0]?.id ??
+          null,
+      });
 
       setTitle(task?.title ?? "");
       setDescription(task?.description ?? "");
@@ -83,7 +96,7 @@ export function TaskDialog({
       setAssigneeId(
         resolvedAssignee == null ? "none" : String(resolvedAssignee),
       );
-      setSprintId(task?.sprint_id ? String(task.sprint_id) : "none");
+      setSprintId(resolvedSprint == null ? "none" : String(resolvedSprint));
       setLabels(task?.labels ?? "");
       setDueDate(task?.due_date ?? "");
       setError("");
@@ -93,7 +106,9 @@ export function TaskDialog({
     task,
     defaultStatus,
     defaultAssigneeId,
+    defaultSprintId,
     members,
+    sprints,
     currentUser.email,
     viewerMode,
   ]);

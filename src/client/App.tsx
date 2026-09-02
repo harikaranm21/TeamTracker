@@ -83,6 +83,7 @@ export default function App(): React.ReactElement {
   const [defaultAssigneeId, setDefaultAssigneeId] = useState<number | null>(
     null,
   );
+  const [defaultSprintId, setDefaultSprintId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
 
   // Board month filter — null means show all tasks
@@ -148,15 +149,22 @@ export default function App(): React.ReactElement {
     status: TaskStatus = "todo",
     assigneeOverride: number | null = boardMemberFilter,
   ): void => {
+    const activeSprintId =
+      boardSprintFilter ??
+      sprints.find((s) => s.status === "active")?.id ??
+      sprints[0]?.id ??
+      null;
     setEditingTask(undefined);
     setDefaultStatus(status);
     setDefaultAssigneeId(assigneeOverride);
+    setDefaultSprintId(activeSprintId);
     setTaskDialogOpen(true);
   };
 
   const openEditTask = (task: Task): void => {
     setEditingTask(task);
     setDefaultAssigneeId(null);
+    setDefaultSprintId(null);
     setTaskDialogOpen(true);
   };
 
@@ -775,6 +783,7 @@ export default function App(): React.ReactElement {
           task={editingTask}
           defaultStatus={defaultStatus}
           defaultAssigneeId={defaultAssigneeId}
+          defaultSprintId={defaultSprintId}
           members={boardMembers}
           sprints={sprints}
           currentUser={user}
@@ -783,6 +792,7 @@ export default function App(): React.ReactElement {
           onClose={() => {
             setTaskDialogOpen(false);
             setDefaultAssigneeId(null);
+            setDefaultSprintId(null);
           }}
         />
       )}
