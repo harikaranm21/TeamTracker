@@ -34,43 +34,9 @@ router.post('/maintain', requireEditor, (_req, res) => {
  * Safe to call on every page load.
  */
 router.post('/recover-august-2026', requireAdmin, (_req, res) => {
-  const db = SprintStore.getDb();
-
-  // 1. Ensure August 2026 sprint exists and is active
-  const existing = db.prepare(
-    `SELECT id, status FROM sprints WHERE start_date = '2026-08-01' AND end_date = '2026-08-31'`
-  ).get() as { id: number; status: string } | undefined;
-
-  let sprintId: number;
-  let sprintCreated = false;
-
-  if (existing) {
-    sprintId = existing.id;
-    if (existing.status !== 'active') {
-      db.prepare(`UPDATE sprints SET status = 'active' WHERE id = ?`).run(sprintId);
-    }
-  } else {
-    const result = db.prepare(
-      `INSERT INTO sprints (name, start_date, end_date, status) VALUES ('August 2026', '2026-08-01', '2026-08-31', 'active')`
-    ).run();
-    sprintId = result.lastInsertRowid as number;
-    sprintCreated = true;
-  }
-
-  // 2. Re-link orphaned tasks — any task with sprint_id IS NULL gets assigned to August 2026.
-  //    This is safe because: tasks that genuinely have no month assigned are unscheduled,
-  //    and the only tasks that became NULL were those previously in August (from the bug).
-  //    Users can reassign them to other months manually if needed.
-  const relinked = db.prepare(
-    `UPDATE tasks SET sprint_id = ? WHERE sprint_id IS NULL`
-  ).run(sprintId);
-
-  res.json({
-    ok: true,
-    sprintId,
-    sprintCreated,
-    tasksRelinked: relinked.changes,
-    message: `August 2026 sprint ${sprintCreated ? 're-created' : existing?.status !== 'active' ? 'restored to active' : 'already active'}. ${relinked.changes} orphaned tasks re-linked.`,
+  res.status(410).json({
+    ok: false,
+    message: 'August 2026 recovery is disabled. Historical sprint data is preserved and no automatic task reassignment occurs.',
   });
 });
 

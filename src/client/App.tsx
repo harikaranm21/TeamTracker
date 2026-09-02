@@ -128,24 +128,18 @@ export default function App(): React.ReactElement {
   }, [isAdmin]);
 
   useEffect(() => {
-    // 1. Trigger sprint maintenance (fix past months, create current month if missing)
-    // 2. Run one-time August 2026 recovery (idempotent — safe on every load)
-    // 3. Load all data so the client sees the fully recovered state
+    // 1. Trigger sprint maintenance (close past months, create current month)
+    // 2. Load all data so the client sees the current sprint state
     setLoading(true);
     const maintenance = isEditor ? api.maintainSprints() : Promise.resolve();
-    maintenance
-      .catch(console.error)
-      .then(() =>
-        isAdmin ? api.recoverAugust2026().catch(console.error) : undefined,
-      )
-      .finally(() => {
-        Promise.all([
-          loadTasks(),
-          loadMembers(),
-          loadSprints(),
-          loadTeams(),
-        ]).finally(() => setLoading(false));
-      });
+    maintenance.catch(console.error).finally(() => {
+      Promise.all([
+        loadTasks(),
+        loadMembers(),
+        loadSprints(),
+        loadTeams(),
+      ]).finally(() => setLoading(false));
+    });
   }, [isAdmin, isEditor, loadTasks, loadMembers, loadSprints, loadTeams]);
 
   // ── Task mutations (optimistic) ───────────────────────────────────────────
