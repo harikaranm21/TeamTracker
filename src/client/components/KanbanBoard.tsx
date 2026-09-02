@@ -22,10 +22,12 @@ export interface KanbanBoardProps {
   members: Member[];
   isEditor: boolean;
   canDelete?: boolean;
+  selectedMemberId: number | null;
+  onMemberFilterChange: (memberId: number | null) => void;
   onEditTask: (task: Task) => void;
   onDeleteTask: (id: number) => void;
   onMoveTask: (id: number, status: TaskStatus, position: number) => void;
-  onCreateTask: (status: TaskStatus) => void;
+  onCreateTask: (status: TaskStatus, assigneeId: number | null) => void;
 }
 
 export function KanbanBoard({
@@ -33,18 +35,19 @@ export function KanbanBoard({
   members,
   isEditor,
   canDelete = isEditor,
+  selectedMemberId,
+  onMemberFilterChange,
   onEditTask,
   onDeleteTask,
   onMoveTask,
   onCreateTask,
 }: KanbanBoardProps): React.ReactElement {
   const [dragOverCol, setDragOverCol] = useState<TaskStatus | null>(null);
-  const [filterMemberId, setFilterMemberId] = useState<number | null>(null);
 
   const filteredTasks =
-    filterMemberId === null
+    selectedMemberId === null
       ? tasks
-      : tasks.filter((t) => t.assignee_id === filterMemberId);
+      : tasks.filter((t) => t.assignee_id === selectedMemberId);
 
   const tasksByStatus = (status: TaskStatus): Task[] =>
     filteredTasks.filter((t) => t.status === status);
@@ -86,9 +89,9 @@ export function KanbanBoard({
           </Text>
           <Button
             size="1"
-            variant={filterMemberId === null ? "solid" : "soft"}
-            color={filterMemberId === null ? "accent" : "gray"}
-            onClick={() => setFilterMemberId(null)}
+            variant={selectedMemberId === null ? "solid" : "soft"}
+            color={selectedMemberId === null ? "accent" : "gray"}
+            onClick={() => onMemberFilterChange(null)}
             style={{ borderRadius: 999 }}
           >
             All
@@ -97,19 +100,19 @@ export function KanbanBoard({
             <Button
               key={m.id}
               size="1"
-              variant={filterMemberId === m.id ? "solid" : "soft"}
+              variant={selectedMemberId === m.id ? "solid" : "soft"}
               color="gray"
               onClick={() =>
-                setFilterMemberId(filterMemberId === m.id ? null : m.id)
+                onMemberFilterChange(selectedMemberId === m.id ? null : m.id)
               }
               style={{
                 borderRadius: 999,
                 borderLeft: `3px solid ${m.avatar_color}`,
                 background:
-                  filterMemberId === m.id
+                  selectedMemberId === m.id
                     ? m.avatar_color + "cc"
                     : m.avatar_color + "22",
-                color: filterMemberId === m.id ? "white" : "inherit",
+                color: selectedMemberId === m.id ? "white" : "inherit",
               }}
             >
               <Box
@@ -239,7 +242,7 @@ export function KanbanBoard({
                   variant="ghost"
                   color="gray"
                   title={`Add task to ${col.label}`}
-                  onClick={() => onCreateTask(col.status)}
+                  onClick={() => onCreateTask(col.status, selectedMemberId)}
                   style={{ width: "100%" }}
                 >
                   <Plus size={13} />

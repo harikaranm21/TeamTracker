@@ -81,10 +81,10 @@ select,
 }
 
 .tt-board-toolbar {
-  background: rgba(248, 250, 252, 0.72);
-  border: 1px solid var(--tt-panel-line);
-  border-radius: 12px;
-  padding: 10px 12px;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 0 0 12px;
   box-shadow: none;
   flex-wrap: nowrap;
   width: 100%;
@@ -98,10 +98,10 @@ select,
 }
 
 .tt-toolbar-filter {
-  background: rgba(255, 255, 255, 0.78);
-  border: 1px solid rgba(148, 163, 184, 0.22);
-  border-radius: 10px;
-  padding: 6px 10px;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 0;
   flex: 0 0 auto;
   min-width: 0;
 }
@@ -177,17 +177,17 @@ select,
 }
 
 .tt-dashboard-header {
-  background: rgba(255, 255, 255, 0.5);
-  border: 1px solid var(--tt-panel-line);
-  border-radius: 16px;
-  padding: 12px 14px;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 0 0 12px;
 }
 
 .tt-dashboard-filters {
-  background: rgba(248, 250, 252, 0.7);
-  border: 1px solid rgba(148, 163, 184, 0.18);
-  border-radius: 12px;
-  padding: 6px 10px;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 0;
 }
 
 .tt-stat-card {

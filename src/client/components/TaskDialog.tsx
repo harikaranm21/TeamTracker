@@ -23,6 +23,7 @@ import type {
   AuthUser,
 } from "../../shared/types";
 import { formatDueDate, isDueOverdue, isDueSoon } from "../utils/date";
+import { resolveDefaultAssigneeId } from "../utils/taskDefaults";
 import { TaskComments } from "./TaskComments";
 
 export interface TaskDialogProps {
@@ -32,6 +33,7 @@ export interface TaskDialogProps {
   task?: Task;
   /** Initial status for new tasks */
   defaultStatus?: TaskStatus;
+  defaultAssigneeId?: number | null;
   members: Member[];
   sprints: Sprint[];
   currentUser: AuthUser;
@@ -44,6 +46,7 @@ export function TaskDialog({
   open,
   task,
   defaultStatus,
+  defaultAssigneeId,
   members,
   sprints,
   currentUser,
@@ -64,23 +67,36 @@ export function TaskDialog({
 
   useEffect(() => {
     if (open) {
+      const currentUserMemberId =
+        members.find((m) => m.email === currentUser.email)?.id ?? null;
+      const resolvedAssignee = resolveDefaultAssigneeId({
+        selectedMemberId: defaultAssigneeId,
+        taskAssigneeId: task?.assignee_id ?? null,
+        currentUserMemberId,
+        viewerMode,
+      });
+
       setTitle(task?.title ?? "");
       setDescription(task?.description ?? "");
       setStatus(task?.status ?? defaultStatus ?? "todo");
       setPriority(task?.priority ?? "medium");
       setAssigneeId(
-        viewerMode
-          ? String(members.find((m) => m.email === currentUser.email)?.id ?? "")
-          : task?.assignee_id
-            ? String(task.assignee_id)
-            : "none",
+        resolvedAssignee == null ? "none" : String(resolvedAssignee),
       );
       setSprintId(task?.sprint_id ? String(task.sprint_id) : "none");
       setLabels(task?.labels ?? "");
       setDueDate(task?.due_date ?? "");
       setError("");
     }
-  }, [open, task, defaultStatus]);
+  }, [
+    open,
+    task,
+    defaultStatus,
+    defaultAssigneeId,
+    members,
+    currentUser.email,
+    viewerMode,
+  ]);
 
   const handleSave = async (): Promise<void> => {
     if (!title.trim()) {

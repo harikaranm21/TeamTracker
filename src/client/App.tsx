@@ -80,6 +80,9 @@ export default function App(): React.ReactElement {
   const [taskDialogOpen, setTaskDialogOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<Task | undefined>();
   const [defaultStatus, setDefaultStatus] = useState<TaskStatus>("todo");
+  const [defaultAssigneeId, setDefaultAssigneeId] = useState<number | null>(
+    null,
+  );
   const [loading, setLoading] = useState(true);
 
   // Board month filter — null means show all tasks
@@ -87,6 +90,9 @@ export default function App(): React.ReactElement {
     null,
   );
   const [boardTeamFilter, setBoardTeamFilter] = useState<number | null>(null);
+  const [boardMemberFilter, setBoardMemberFilter] = useState<number | null>(
+    null,
+  );
 
   // Styled confirm dialog (replaces window.confirm)
   const { confirm, ConfirmDialog } = useConfirm();
@@ -144,14 +150,19 @@ export default function App(): React.ReactElement {
 
   // ── Task mutations (optimistic) ───────────────────────────────────────────
 
-  const openCreateTask = (status: TaskStatus = "todo"): void => {
+  const openCreateTask = (
+    status: TaskStatus = "todo",
+    assigneeOverride: number | null = boardMemberFilter,
+  ): void => {
     setEditingTask(undefined);
     setDefaultStatus(status);
+    setDefaultAssigneeId(assigneeOverride);
     setTaskDialogOpen(true);
   };
 
   const openEditTask = (task: Task): void => {
     setEditingTask(task);
+    setDefaultAssigneeId(null);
     setTaskDialogOpen(true);
   };
 
@@ -647,7 +658,9 @@ export default function App(): React.ReactElement {
                         className="tt-primary-button"
                         size="2"
                         title="Create new task"
-                        onClick={() => openCreateTask("todo")}
+                        onClick={() =>
+                          openCreateTask("todo", boardMemberFilter)
+                        }
                         style={{ flexShrink: 0 }}
                       >
                         + New Task
@@ -711,6 +724,8 @@ export default function App(): React.ReactElement {
                         onDeleteTask={handleDeleteTask}
                         onMoveTask={handleMoveTask}
                         onCreateTask={openCreateTask}
+                        selectedMemberId={boardMemberFilter}
+                        onMemberFilterChange={setBoardMemberFilter}
                       />
                     </Box>
 
@@ -765,12 +780,16 @@ export default function App(): React.ReactElement {
           open={taskDialogOpen}
           task={editingTask}
           defaultStatus={defaultStatus}
+          defaultAssigneeId={defaultAssigneeId}
           members={boardMembers}
           sprints={sprints}
           currentUser={user}
-          viewerMode={isViewer}
+          viewerMode={user.role === "viewer"}
           onSave={handleSaveTask}
-          onClose={() => setTaskDialogOpen(false)}
+          onClose={() => {
+            setTaskDialogOpen(false);
+            setDefaultAssigneeId(null);
+          }}
         />
       )}
 
